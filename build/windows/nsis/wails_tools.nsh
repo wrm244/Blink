@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "Blink"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "0.1.0-beta1"
+    !define INFO_PRODUCTVERSION "0.1.9"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "(c) 2026, Blink"
