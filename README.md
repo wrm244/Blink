@@ -5,7 +5,7 @@
 <h1 align="center">Blink</h1>
 
 <p align="center">
-  <strong>常驻菜单栏的 20-20-20 护眼提醒工具</strong><br />
+  <strong>常驻菜单栏的跨平台护眼提醒桌面应用</strong><br />
   每 20 分钟专注，望向 20 英尺（约 6 米）外的远处 20 秒。
 </p>
 
