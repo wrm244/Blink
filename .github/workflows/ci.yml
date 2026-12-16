@@ -1,0 +1,72 @@
+name: CI
+
+# Validates every push to master (and PRs targeting master):
+#   1. installs frontend deps and runs the type-checked production build
+#   2. vets and races-tests all internal Go packages
+#   3. builds the macOS binary (CGO) and cross-compiles for Windows
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Build & Test (macOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: pnpm run build
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go tests (race)
+        run: go test ./internal/... -race -count=1
+
+      - name: Build macOS binary
+        run: go build -o /tmp/blink .
+
+      - name: Cross-compile check (Windows)
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: go build -o /tmp/blink.exe .
