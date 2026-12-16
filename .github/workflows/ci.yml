@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build-test:
     name: Build & Test (macOS)
-    runs-on: macos-latest
+    runs-on: macos-27
 
     steps:
       - name: Checkout
