@@ -75,7 +75,7 @@ func (e *Engine) autoResume() {
 func (e *Engine) applyExternalSuspend(meeting, media bool) {
 	meeting = meeting && e.settings.PauseOnMeeting
 	media = media && e.settings.PauseOnMedia
-	if e.phase.IsBreak() || e.phase == PhaseIdle {
+	if e.phase.IsBreak() || e.phase == PhaseIdle || e.phase == PhaseInactive {
 		return
 	}
 	started := (meeting && !e.meeting) || (media && !e.media)

@@ -157,6 +157,10 @@ func (m *Manager) togglePause() {
 		return
 	}
 	st := m.engine.GetState()
+	// 工作时间表外处于 PhaseInactive：暂停/继续没有意义。
+	if st.Phase == breakengine.PhaseInactive {
+		return
+	}
 	// 空闲和手动暂停在 UI 上都呈现为“已暂停”；Resume 会针对空闲状态
 	// 重新开始完整专注周期，因此这里不能只看 Paused，否则空闲时点击
 	// “暂停 / 继续”会调用 Pause() 并被其空操作守卫吞掉。
@@ -183,6 +187,7 @@ var trayStrings = map[string]map[string]string{
 		"statusIdle":        "空闲",
 		"statusAutoMeeting": "会议/通话中，计时已暂停",
 		"statusAutoMedia":   "媒体播放中，计时已暂停",
+		"statusScheduleOff": "非工作时段",
 	},
 	"en": {
 		"takeBreak":         "Take a break now",
@@ -197,6 +202,7 @@ var trayStrings = map[string]map[string]string{
 		"statusIdle":        "Idle",
 		"statusAutoMeeting": "In a meeting/call, timer paused",
 		"statusAutoMedia":   "Media playing, timer paused",
+		"statusScheduleOff": "Outside work hours",
 	},
 }
 

@@ -57,6 +57,14 @@ type Settings struct {
 	// AutoStart 在应用启动后（完成引导后）自动开始专注计时。
 	// 为 false 时用户从托盘手动启动。
 	AutoStart bool `json:"autoStart"`
+	// ScheduleEnabled 启用工作时间自动开关：在工作时间段内自动开始
+	// （或保持）专注计时，时段结束后自动停止，次日时段开始时再次启动。
+	// 启用后由它接管引擎的自动开关（覆盖 AutoStart 的启动判定）。
+	ScheduleEnabled bool `json:"scheduleEnabled"`
+	// ScheduleStart / ScheduleEnd 是每日工作时间段，格式 "HH:MM"，本地时间。
+	// 开始晚于结束时表示跨夜时段（如 22:00–06:00）。
+	ScheduleStart string `json:"scheduleStart"`
+	ScheduleEnd   string `json:"scheduleEnd"`
 	// LaunchAtLogin 让应用在用户登录系统后自动启动。
 	// 由平台层写入系统的登录项/启动项（macOS 登录项、Windows 启动注册表）。
 	LaunchAtLogin bool `json:"launchAtLogin"`
@@ -99,6 +107,9 @@ func Default() Settings {
 		PauseOnMeeting:        true,
 		PauseOnMedia:          true,
 		AutoStart:             true,
+		ScheduleEnabled:       false,
+		ScheduleStart:         defaultScheduleStart,
+		ScheduleEnd:           defaultScheduleEnd,
 		Onboarded:             false,
 		Language:              "",
 		Theme:                 "system",
@@ -189,6 +200,9 @@ func (s Settings) withDefaults() Settings {
 	if s.DailyGoalMin > maxDailyGoalMin {
 		s.DailyGoalMin = maxDailyGoalMin
 	}
+	// 工作时间段：空值或无法解析的时间回退默认值，合法值统一成 "HH:MM"。
+	s.ScheduleStart = normalizeClock(s.ScheduleStart, d.ScheduleStart)
+	s.ScheduleEnd = normalizeClock(s.ScheduleEnd, d.ScheduleEnd)
 	// 空快捷键是有意义的用户选择（禁用该操作）。Load 先把 JSON 解码到
 	// Default()，因此旧文件中缺失的字段天然会保留默认值；这里不能再把
 	// 显式保存的空串补回默认值，否则用户在设置页清空快捷键后一重启就会复活。

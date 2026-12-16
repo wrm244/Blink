@@ -178,6 +178,12 @@ func (e *Engine) recordBreak(isLong bool) {
 
 // tick 每秒推进状态机一次。调用者持有 e.mu。
 func (e *Engine) tick(now time.Time) {
+	// 工作时间表优先于暂停/空闲：即使处于暂停或空闲状态，到了下班时间
+	// 也必须退出计时（进入 PhaseInactive），否则第二天不会自动开始。
+	if e.applySchedule(now) {
+		e.lastTick = now
+		return
+	}
 	if e.paused {
 		// 暂停时保持 lastTick 新鲜，这样长时间暂停不会在下次活动 tick 时
 		// 被误判为系统休眠（否则会重置专注周期并丢失用户的 Resume）。

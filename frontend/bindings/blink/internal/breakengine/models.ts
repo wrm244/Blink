@@ -41,6 +41,12 @@ export enum Phase {
      * 布尔值来检测暂停，而不是阶段字符串。
      */
     PhaseIdle = "idle",
+
+    /**
+     * PhaseInactive：当前不在工作时间表（ScheduleEnabled）的时段内，
+     * 引擎保持运行以等待下一个时段开始，但不计时也不触发休息。
+     */
+    PhaseInactive = "inactive",
 };
 
 /**

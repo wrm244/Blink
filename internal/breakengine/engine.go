@@ -140,7 +140,18 @@ func (e *Engine) Start() {
 	e.lastEmitted = State{}
 	// startFocus 会同时清除会议/媒体检测的旧边沿状态，确保重启期间
 	// 条件仍活跃时首轮探测能重新触发自动暂停。
-	e.startFocus()
+	// 若启用工作时间表且当前不在时段内，则直接进入 PhaseInactive，
+	// 由每秒 tick 在时段开始时再启动专注周期。
+	if e.settings.ScheduleEnabled && !e.settings.InSchedule(time.Now()) {
+		e.resetExternalState()
+		e.idle = false
+		e.setPhase(PhaseInactive, 0)
+		e.hideNotice()
+		e.hideOverlays()
+		e.emit()
+	} else {
+		e.startFocus()
+	}
 	e.mu.Unlock()
 
 	go e.loop(stopCh)
@@ -186,8 +197,8 @@ func (e *Engine) state() State {
 	total := e.total
 	remaining := total
 	// 空闲和暂停阶段冻结倒计时：跳过 phaseEnd 查询，
-	// 让 remaining 保持在 total。
-	if !e.phaseEnd.IsZero() && e.phase != PhaseIdle {
+	// 让 remaining 保持在 total。工作时间表外总量为 0。
+	if !e.phaseEnd.IsZero() && e.phase != PhaseIdle && e.phase != PhaseInactive {
 		remaining = time.Until(e.phaseEnd)
 	}
 	if e.paused {
@@ -294,7 +305,7 @@ func (e *Engine) probeNeeded() bool {
 	if !e.settings.PauseOnMeeting && !e.settings.PauseOnMedia {
 		return false
 	}
-	return !e.phase.IsBreak() && e.phase != PhaseIdle
+	return !e.phase.IsBreak() && e.phase != PhaseIdle && e.phase != PhaseInactive
 }
 
 // idleLoop 定期采样系统空闲时间，当用户不活动超过阈值时
@@ -337,6 +348,9 @@ func (e *Engine) idleLoop(stopCh chan struct{}) {
 // 特别是预提醒阶段的 total 只有几秒，若直接沿用会把空闲倒计时显示成
 // 0:10 之类的错误值。休息和手动暂停不会被打断，只记录用户仍处于空闲。
 func (e *Engine) enterIdle(threshold time.Duration) {
+	if e.phase == PhaseInactive {
+		return
+	}
 	e.idle = true
 	if e.phase == PhaseIdle || e.phase.IsBreak() || e.paused {
 		return

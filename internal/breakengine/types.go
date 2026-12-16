@@ -21,6 +21,9 @@ const (
 	// 时的阶段（通常是 PhaseFocusing）。前端读取 State 中发出的 `paused`
 	// 布尔值来检测暂停，而不是阶段字符串。
 	PhaseIdle Phase = "idle"
+	// PhaseInactive：当前不在工作时间表（ScheduleEnabled）的时段内，
+	// 引擎保持运行以等待下一个时段开始，但不计时也不触发休息。
+	PhaseInactive Phase = "inactive"
 )
 
 // IsBreak 报告该阶段是否是正在显示的休息遮罩（短休息或长休息）。

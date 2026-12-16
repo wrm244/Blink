@@ -65,7 +65,7 @@ func (e *Engine) ApplySettings(s config.Settings) {
 func (e *Engine) StartBreakNow() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.phase.IsBreak() {
+	if e.phase.IsBreak() || e.phase == PhaseInactive {
 		return
 	}
 	e.startBreak()
@@ -86,6 +86,10 @@ func (e *Engine) SkipBreak() {
 func (e *Engine) PostponeBreak() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.phase == PhaseInactive {
+		// 工作时间表外没有可推迟的休息。
+		return
+	}
 	if e.phase.IsBreak() || e.phase == PhasePreBreak {
 		e.endBreak()
 	} else {
@@ -100,8 +104,8 @@ func (e *Engine) Pause() {
 	if e.paused {
 		return
 	}
-	if e.phase == PhaseIdle {
-		// 已被空闲状态有效暂停。
+	if e.phase == PhaseIdle || e.phase == PhaseInactive {
+		// 已被空闲状态有效暂停，或处于工作时间表外。
 		return
 	}
 	remaining := time.Until(e.phaseEnd)
@@ -120,6 +124,9 @@ func (e *Engine) Pause() {
 func (e *Engine) Resume() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.phase == PhaseInactive {
+		return
+	}
 	if e.phase == PhaseIdle {
 		e.idle = false
 		e.startFocus()
@@ -147,6 +154,11 @@ func (e *Engine) Reset() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.breaksDone = 0
+	if e.phase == PhaseInactive {
+		// 工作时间表外保持非活动状态，只重置长休息计数。
+		e.emit()
+		return
+	}
 	e.startFocus()
 }
 

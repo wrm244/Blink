@@ -75,6 +75,20 @@ export interface Settings {
     "autoStart": boolean;
 
     /**
+     * ScheduleEnabled 启用工作时间自动开关：在工作时间段内自动开始
+     * （或保持）专注计时，时段结束后自动停止，次日时段开始时再次启动。
+     * 启用后由它接管引擎的自动开关（覆盖 AutoStart 的启动判定）。
+     */
+    "scheduleEnabled": boolean;
+
+    /**
+     * ScheduleStart / ScheduleEnd 是每日工作时间段，格式 "HH:MM"，本地时间。
+     * 开始晚于结束时表示跨夜时段（如 22:00–06:00）。
+     */
+    "scheduleStart": string;
+    "scheduleEnd": string;
+
+    /**
      * LaunchAtLogin 让应用在用户登录系统后自动启动。
      * 由平台层写入系统的登录项/启动项（macOS 登录项、Windows 启动注册表）。
      */

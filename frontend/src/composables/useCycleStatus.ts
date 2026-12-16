@@ -18,10 +18,12 @@ export function useCycleStatus(
 
   // 周期是否"暂停"（用户暂停或引擎空闲）
   const isPaused = computed(() => !!state.value.paused || state.value.phase === 'idle')
+  // 是否处于工作时间表外（引擎运行但不计时）
+  const isInactive = computed(() => state.value.phase === 'inactive')
   // 是否在休息中
   const isBreak = computed(() => state.value.phase === 'shortbreak' || state.value.phase === 'longbreak')
   // 周期是否运行中
-  const cycleRunning = computed(() => !!state.value.phase && state.value.phase !== 'idle' && !state.value.paused)
+  const cycleRunning = computed(() => !!state.value.phase && state.value.phase !== 'idle' && state.value.phase !== 'inactive' && !state.value.paused)
 
   // 进度比例 (0 ~ 1)
   const progress = computed(() => {
@@ -33,6 +35,7 @@ export function useCycleStatus(
 
   // 英雄区标题
   const heroTitle = computed(() => {
+    if (isInactive.value) return t('hero.scheduleOff')
     if (isPaused.value) return t('hero.paused')
     switch (state.value.phase) {
       case 'focusing': return t('hero.focusing')
@@ -44,6 +47,7 @@ export function useCycleStatus(
 
   // 英雄区副标题
   const heroSub = computed(() => {
+    if (isInactive.value) return t('status.scheduleOff')
     if (isPaused.value) {
       if (state.value.phase === 'idle') return t('status.idle')
       return t('status.paused')
@@ -57,6 +61,7 @@ export function useCycleStatus(
 
   // 阶段颜色
   const phaseColor = computed(() => {
+    if (isInactive.value) return 'var(--phase-pause)'
     if (isPaused.value) return 'var(--phase-pause)'
     switch (state.value.phase) {
       case 'shortbreak': return 'var(--phase-break)'
@@ -76,6 +81,7 @@ export function useCycleStatus(
 
   // 侧栏状态文本
   const cycleStatusText = computed(() => {
+    if (isInactive.value) return t('hero.scheduleOff')
     if (isPaused.value) {
       if (state.value.phase === 'idle') return t('status.idle')
       return t('hero.paused')
@@ -89,7 +95,7 @@ export function useCycleStatus(
   })
 
   return {
-    onboarded, isPaused, isBreak, cycleRunning,
+    onboarded, isPaused, isInactive, isBreak, cycleRunning,
     progress, heroTitle, heroSub, phaseColor, heroTime,
     shortDone, breaksUntilLong, cycleStatusText,
   }

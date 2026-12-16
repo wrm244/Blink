@@ -71,14 +71,15 @@ func (s *BreakService) ServiceName() string { return "BreakService" }
 // ServiceStartup 由 Wails 在应用启动后调用。
 //
 // 启动时始终打开设置窗口——不默认驻留托盘，让用户能直接看到并操作界面。
-// 引擎是否同时开始倒计时仍取决于引导状态与 AutoStart：已完成引导且开启
-// 自动开始时启动，否则等待 CompleteOnboarding()。
+// 引擎是否同时开始倒计时仍取决于引导状态与 AutoStart；启用工作时间表
+// 时也需要启动引擎，让它在时段内自动运行、时段外保持 PhaseInactive 并在
+// 下一个时段自动恢复。否则等待 CompleteOnboarding()。
 func (s *BreakService) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
 	settings := s.engine.GetSettings()
 	if s.prefs != nil {
 		s.prefs.Show()
 	}
-	if settings.Onboarded && settings.AutoStart {
+	if settings.Onboarded && (settings.AutoStart || settings.ScheduleEnabled) {
 		s.engine.Start()
 	}
 	return nil
@@ -99,6 +100,11 @@ func (s *BreakService) SaveSettings(settings config.Settings) error {
 		return err
 	}
 	s.engine.ApplySettings(settings)
+	// 启用工作时间表时引擎必须处于运行态（哪怕当前不在时段内：
+	// PhaseInactive 仍靠每秒 tick 等待时段开始）。Start 是幂等的。
+	if settings.Onboarded && settings.ScheduleEnabled {
+		s.engine.Start()
+	}
 	go func() {
 		if s.shortcuts != nil {
 			s.shortcuts.RegisterAll(settings)

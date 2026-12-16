@@ -65,6 +65,10 @@ func (m *Manager) updateStatus(st breakengine.State) {
 
 // formatStatus 根据引擎状态生成托盘标签和工具提示。
 func (m *Manager) formatStatus(st breakengine.State) (label, tooltip string) {
+	// 工作时间表外：引擎仍在运行（等待下一时段），但不计时。
+	if st.Phase == breakengine.PhaseInactive {
+		return "Blink", "Blink · " + m.tr("statusScheduleOff")
+	}
 	// 暂停优先：倒计时冻结，继续显示剩余时间会误导（看起来还在走）。
 	// 空闲（PhaseIdle）本质是自动暂停，同样显示暂停态。
 	if st.Paused || st.Phase == breakengine.PhaseIdle {

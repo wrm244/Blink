@@ -70,6 +70,12 @@ func TestFormatStatusPhases(t *testing.T) {
 			wantTooltip: "Blink · 媒体播放中，计时已暂停 · 0:10",
 		},
 		{
+			name:        "schedule inactive",
+			st:          breakengine.State{Phase: breakengine.PhaseInactive},
+			wantLabel:   "Blink",
+			wantTooltip: "Blink · 非工作时段",
+		},
+		{
 			name:        "not started",
 			st:          breakengine.State{},
 			wantLabel:   "Blink",
@@ -98,6 +104,11 @@ func TestFormatStatusEnglish(t *testing.T) {
 	}
 	if tooltip != "Blink · focusing, next break in 1:30" {
 		t.Fatalf("tooltip = %q", tooltip)
+	}
+
+	label, tooltip = m.formatStatus(breakengine.State{Phase: breakengine.PhaseInactive})
+	if label != "Blink" || tooltip != "Blink · Outside work hours" {
+		t.Fatalf("inactive status = (%q, %q)", label, tooltip)
 	}
 }
 

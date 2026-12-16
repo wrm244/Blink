@@ -103,7 +103,7 @@ watch(ready, async (v) => {
 }, { immediate: true })
 
 // 周期状态派生
-const { onboarded, isPaused, isBreak, cycleRunning, progress, heroTitle, heroSub, phaseColor, heroTime, shortDone, breaksUntilLong, cycleStatusText } = useCycleStatus(state, s)
+const { onboarded, isPaused, isInactive, isBreak, cycleRunning, progress, heroTitle, heroSub, phaseColor, heroTime, shortDone, breaksUntilLong, cycleStatusText } = useCycleStatus(state, s)
 
 // 计时设置
 const { timingFields, presetProfiles, activePreset, applyPreset, setNum } = useTimingConfig(s, touch)
@@ -267,7 +267,7 @@ const collapseLabel = computed(() => collapsed.value ? t('nav.expand') : `${t('n
                 </div>
               </div>
               <div class="cycle__status">
-                <span class="cycle__dot" :class="{ 'cycle__dot--paused': isPaused }" :style="{ background: cycleRunning ? phaseColor : 'var(--phase-pause)' }" aria-hidden="true" />
+                <span class="cycle__dot" :class="{ 'cycle__dot--paused': isPaused || isInactive }" :style="{ background: cycleRunning ? phaseColor : 'var(--phase-pause)' }" aria-hidden="true" />
                 <span>{{ cycleStatusText }}</span>
               </div>
               <button type="button" class="cycle__reset" @click="reset">
@@ -337,13 +337,13 @@ const collapseLabel = computed(() => collapsed.value ? t('nav.expand') : `${t('n
                 </p>
               </div>
             </div>
-            <div v-if="onboarded && state.phase" class="hero__clock">
+            <div v-if="onboarded && state.phase && !isInactive" class="hero__clock">
               <span class="hero__time tabular-nums">{{ heroTime }}</span>
             </div>
           </div>
 
           <div
-            v-if="onboarded && state.phase && !isPaused"
+            v-if="onboarded && state.phase && !isPaused && !isInactive"
             class="hero__progress"
             role="progressbar"
             :aria-label="heroTitle"
@@ -357,7 +357,7 @@ const collapseLabel = computed(() => collapsed.value ? t('nav.expand') : `${t('n
 
           <div class="hero__bar">
             <span class="hero__hint">{{ heroSub }}</span>
-            <div v-if="onboarded" class="hero__actions">
+            <div v-if="onboarded && !isInactive" class="hero__actions">
               <GButton variant="glass" size="sm" @click="togglePause">
                 <component :is="isPaused ? Play : Pause" class="size-3.5" aria-hidden="true" />
                 {{ isPaused ? t('actions.resume') : t('actions.pause') }}

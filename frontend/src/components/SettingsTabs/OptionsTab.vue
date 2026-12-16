@@ -57,6 +57,51 @@ const closeOptions = computed(() => [
       </div>
     </GlassPanel>
 
+    <!-- 工作时间表 -->
+    <GlassPanel class="grp">
+      <h2 class="grp__title">{{ t('options.groupSchedule') }}</h2>
+      <div class="row">
+        <div class="row__text">
+          <div class="row__label">{{ t('options.schedule') }}</div>
+          <div class="row__desc">{{ t('options.scheduleDesc') }}</div>
+        </div>
+        <GToggle :label="t('options.schedule')" :model-value="s.scheduleEnabled" @update:model-value="(v: boolean) => emit('update', 'scheduleEnabled', v)" />
+      </div>
+      <template v-if="s.scheduleEnabled">
+        <div class="row row--wrap">
+          <div class="row__text">
+            <label class="row__label" for="schedule-start">{{ t('options.scheduleStart') }}</label>
+            <div class="row__desc">{{ t('options.scheduleStartDesc') }}</div>
+          </div>
+          <input
+            id="schedule-start"
+            class="time-input tabular-nums"
+            type="time"
+            step="60"
+            :value="s.scheduleStart || '09:00'"
+            :aria-label="t('options.scheduleStart')"
+            @change="(e: Event) => emit('update', 'scheduleStart', (e.target as HTMLInputElement).value)"
+          >
+        </div>
+        <div class="row row--wrap">
+          <div class="row__text">
+            <label class="row__label" for="schedule-end">{{ t('options.scheduleEnd') }}</label>
+            <div class="row__desc">{{ t('options.scheduleEndDesc') }}</div>
+          </div>
+          <input
+            id="schedule-end"
+            class="time-input tabular-nums"
+            type="time"
+            step="60"
+            :value="s.scheduleEnd || '18:00'"
+            :aria-label="t('options.scheduleEnd')"
+            @change="(e: Event) => emit('update', 'scheduleEnd', (e.target as HTMLInputElement).value)"
+          >
+        </div>
+        <div class="row row--hint">{{ t('options.scheduleHint') }}</div>
+      </template>
+    </GlassPanel>
+
     <!-- 自动暂停 -->
     <GlassPanel class="grp">
       <h2 class="grp__title">{{ t('options.groupAutoPause') }}</h2>
@@ -126,4 +171,18 @@ const closeOptions = computed(() => [
 .row__text { min-width: 0; }
 .row__label { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .row__desc { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; line-height: 1.45; }
+.row--hint { font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+.time-input {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 9px;
+  padding: 5px 10px;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.time-input:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
 </style>
