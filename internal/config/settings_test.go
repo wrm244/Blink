@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // TestWithDefaultsPreservesClearedShortcuts 防止旧配置兼容逻辑吞掉用户的
 // 显式选择：快捷键清空表示禁用该操作，而不是“字段缺失，应恢复默认值”。
@@ -63,7 +66,7 @@ func TestNormalizeClampsToUIRanges(t *testing.T) {
 		got.IdleThresholdMin != maxIdleThresholdMin {
 		t.Fatalf("越界字段未被夹取：%+v", got)
 	}
-	if again := Normalize(got); again != got {
+	if again := Normalize(got); !reflect.DeepEqual(again, got) {
 		t.Fatalf("Normalize 不幂等：%+v", again)
 	}
 }

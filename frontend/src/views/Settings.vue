@@ -156,8 +156,8 @@ function startBreak() { BreakService.StartBreakNow() }
 function togglePause() { isPaused.value ? BreakService.Resume() : BreakService.Pause() }
 function reset() { BreakService.Reset() }
 
-// 设置字段（布尔或字符串通用）
-function setBool(field: keyof Settings, v: boolean | string) { (s as any)[field] = v; touch() }
+// 设置字段（布尔、字符串或时间段列表通用）
+function setBool(field: keyof Settings, v: unknown) { (s as any)[field] = v; touch() }
 
 // 主题选项
 const themeOptions = [

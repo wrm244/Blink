@@ -12,8 +12,7 @@ func newScheduledEngine(start, end string) *Engine {
 	s := config.Default()
 	s.SoundEnabled = false
 	s.ScheduleEnabled = true
-	s.ScheduleStart = start
-	s.ScheduleEnd = end
+	s.ScheduleRanges = []config.ScheduleRange{{Start: start, End: end}}
 	return New(s)
 }
 
@@ -228,8 +227,7 @@ func TestStartRespectsSchedule(t *testing.T) {
 		s := config.Default()
 		s.SoundEnabled = false
 		s.ScheduleEnabled = true
-		s.ScheduleStart = clockOfT(now.Add(2 * time.Hour))
-		s.ScheduleEnd = clockOfT(now.Add(4 * time.Hour))
+		s.ScheduleRanges = []config.ScheduleRange{{Start: clockOfT(now.Add(2 * time.Hour)), End: clockOfT(now.Add(4 * time.Hour))}}
 		e := New(s)
 		e.Start()
 		defer e.Stop()
@@ -243,8 +241,7 @@ func TestStartRespectsSchedule(t *testing.T) {
 		s := config.Default()
 		s.SoundEnabled = false
 		s.ScheduleEnabled = true
-		s.ScheduleStart = clockOfT(now.Add(-1 * time.Hour))
-		s.ScheduleEnd = clockOfT(now.Add(1 * time.Hour))
+		s.ScheduleRanges = []config.ScheduleRange{{Start: clockOfT(now.Add(-1 * time.Hour)), End: clockOfT(now.Add(1 * time.Hour))}}
 		e := New(s)
 		e.Start()
 		defer e.Stop()
@@ -253,4 +250,53 @@ func TestStartRespectsSchedule(t *testing.T) {
 			t.Fatalf("Start 在时段内应进入 focusing，得到 %s", st.Phase)
 		}
 	})
+}
+
+func TestScheduleMultipleRangesWithLunchGap(t *testing.T) {
+	s := config.Default()
+	s.SoundEnabled = false
+	s.ScheduleEnabled = true
+	s.ScheduleRanges = []config.ScheduleRange{
+		{Start: "09:00", End: "12:00"},
+		{Start: "13:00", End: "18:00"},
+	}
+	e := New(s)
+
+	// 上午结束：进入 inactive。
+	noon := localClock(12, 0)
+	primeFocus(e, noon)
+	e.tick(noon)
+	if e.phase != PhaseInactive {
+		t.Fatalf("12:00 午休开始应进入 inactive，得到 %s", e.phase)
+	}
+
+	// 午休期间保持 inactive。
+	lunch := localClock(12, 30)
+	e.lastTick = lunch.Add(-time.Second)
+	e.tick(lunch)
+	if e.phase != PhaseInactive {
+		t.Fatalf("12:30 午休期间应保持 inactive，得到 %s", e.phase)
+	}
+
+	// 下午时段开始：自动恢复专注。
+	afternoon := localClock(13, 0)
+	e.lastTick = afternoon.Add(-time.Second)
+	e.tick(afternoon)
+	if e.phase != PhaseFocusing {
+		t.Fatalf("13:00 下午时段开始应恢复 focusing，得到 %s", e.phase)
+	}
+
+	// 下午时段内保持专注，结束后停止。
+	inside := localClock(17, 30)
+	primeFocus(e, inside)
+	e.tick(inside)
+	if e.phase != PhaseFocusing {
+		t.Fatalf("17:30 应保持 focusing，得到 %s", e.phase)
+	}
+	evening := localClock(18, 0)
+	primeFocus(e, evening)
+	e.tick(evening)
+	if e.phase != PhaseInactive {
+		t.Fatalf("18:00 应进入 inactive，得到 %s", e.phase)
+	}
 }

@@ -5,17 +5,44 @@
 import GlassPanel from '@/components/GlassPanel.vue'
 import GToggle from '@/components/GToggle.vue'
 import GSegmented from '@/components/GSegmented.vue'
+import GButton from '@/components/GButton.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Plus, X } from '@lucide/vue'
 import { isWindows } from '@/lib/platform'
-import type { Settings } from '@bindings/blink/internal/config/models'
+import type { ScheduleRange, Settings } from '@bindings/blink/internal/config/models'
 
 const { t } = useI18n()
 
-defineProps<{ s: Settings }>()
+const props = defineProps<{ s: Settings }>()
 const emit = defineEmits<{
-  'update': [key: keyof Settings, value: boolean | string]
+  'update': [key: keyof Settings, value: boolean | string | ScheduleRange[]]
 }>()
+
+// 后端可能返回 null/空列表（旧配置或未初始化），回退到默认单区间显示。
+const scheduleRanges = computed<ScheduleRange[]>(() => {
+  const list = props.s.scheduleRanges
+  return list && list.length ? list : [{ start: '09:00', end: '18:00' }]
+})
+
+function updateRange(index: number, field: 'start' | 'end', value: string) {
+  const next = scheduleRanges.value.map((r) => ({ ...r }))
+  next[index] = { ...next[index], [field]: value }
+  emit('update', 'scheduleRanges', next)
+}
+
+function addRange() {
+  const next = scheduleRanges.value.map((r) => ({ ...r }))
+  // 新时段默认给出常见的下午时段，方便直接拆分上午/下午并留出午休。
+  next.push({ start: '13:00', end: '18:00' })
+  emit('update', 'scheduleRanges', next)
+}
+
+function removeRange(index: number) {
+  if (scheduleRanges.value.length <= 1) return
+  const next = scheduleRanges.value.filter((_, i) => i !== index).map((r) => ({ ...r }))
+  emit('update', 'scheduleRanges', next)
+}
 
 // 仅 Windows 需要这个开关：macOS 关窗天然回到菜单栏，不存在"要不要留后台"的问题。
 const showCloseAction = isWindows
@@ -68,35 +95,47 @@ const closeOptions = computed(() => [
         <GToggle :label="t('options.schedule')" :model-value="s.scheduleEnabled" @update:model-value="(v: boolean) => emit('update', 'scheduleEnabled', v)" />
       </div>
       <template v-if="s.scheduleEnabled">
-        <div class="row row--wrap">
+        <div v-for="(r, idx) in scheduleRanges" :key="idx" class="row row--wrap">
           <div class="row__text">
-            <label class="row__label" for="schedule-start">{{ t('options.scheduleStart') }}</label>
-            <div class="row__desc">{{ t('options.scheduleStartDesc') }}</div>
+            <label class="row__label" :for="`schedule-start-${idx}`">{{ t('options.scheduleRange', { n: idx + 1 }) }}</label>
           </div>
-          <input
-            id="schedule-start"
-            class="time-input tabular-nums"
-            type="time"
-            step="60"
-            :value="s.scheduleStart || '09:00'"
-            :aria-label="t('options.scheduleStart')"
-            @change="(e: Event) => emit('update', 'scheduleStart', (e.target as HTMLInputElement).value)"
-          >
+          <div class="range-controls">
+            <input
+              :id="`schedule-start-${idx}`"
+              class="time-input tabular-nums"
+              type="time"
+              step="60"
+              :value="r.start || '09:00'"
+              :aria-label="`${t('options.scheduleStart')} ${idx + 1}`"
+              @change="(e: Event) => updateRange(idx, 'start', (e.target as HTMLInputElement).value)"
+            >
+            <span class="range-sep" aria-hidden="true">–</span>
+            <input
+              :id="`schedule-end-${idx}`"
+              class="time-input tabular-nums"
+              type="time"
+              step="60"
+              :value="r.end || '18:00'"
+              :aria-label="`${t('options.scheduleEnd')} ${idx + 1}`"
+              @change="(e: Event) => updateRange(idx, 'end', (e.target as HTMLInputElement).value)"
+            >
+            <button
+              v-if="scheduleRanges.length > 1"
+              type="button"
+              class="range-remove"
+              :aria-label="`${t('options.scheduleRemove')} ${idx + 1}`"
+              :title="t('options.scheduleRemove')"
+              @click="removeRange(idx)"
+            >
+              <X class="size-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
-        <div class="row row--wrap">
-          <div class="row__text">
-            <label class="row__label" for="schedule-end">{{ t('options.scheduleEnd') }}</label>
-            <div class="row__desc">{{ t('options.scheduleEndDesc') }}</div>
-          </div>
-          <input
-            id="schedule-end"
-            class="time-input tabular-nums"
-            type="time"
-            step="60"
-            :value="s.scheduleEnd || '18:00'"
-            :aria-label="t('options.scheduleEnd')"
-            @change="(e: Event) => emit('update', 'scheduleEnd', (e.target as HTMLInputElement).value)"
-          >
+        <div class="row row--actions">
+          <GButton variant="glass" size="sm" @click="addRange">
+            <Plus class="size-3.5" aria-hidden="true" />
+            {{ t('options.scheduleAdd') }}
+          </GButton>
         </div>
         <div class="row row--hint">{{ t('options.scheduleHint') }}</div>
       </template>
@@ -172,6 +211,23 @@ const closeOptions = computed(() => [
 .row__label { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .row__desc { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; line-height: 1.45; }
 .row--hint { font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+.row--actions { justify-content: flex-start; }
+.range-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.range-sep { color: var(--text-faint); }
+.range-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text-faint);
+  background: transparent;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.range-remove:hover { color: var(--danger); background: var(--accent-soft); }
+.range-remove:focus-visible { outline: none; border-color: var(--accent); }
 .time-input {
   font-family: inherit;
   font-size: 13px;

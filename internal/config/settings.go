@@ -61,10 +61,10 @@ type Settings struct {
 	// （或保持）专注计时，时段结束后自动停止，次日时段开始时再次启动。
 	// 启用后由它接管引擎的自动开关（覆盖 AutoStart 的启动判定）。
 	ScheduleEnabled bool `json:"scheduleEnabled"`
-	// ScheduleStart / ScheduleEnd 是每日工作时间段，格式 "HH:MM"，本地时间。
-	// 开始晚于结束时表示跨夜时段（如 22:00–06:00）。
-	ScheduleStart string `json:"scheduleStart"`
-	ScheduleEnd   string `json:"scheduleEnd"`
+	// ScheduleRanges 是每日工作时间段列表，格式 "HH:MM"，本地时间。
+	// 支持多个区间（例如上午 + 下午，中间留出午休）；命中任一区间即视为
+	// 工作时间内。单个区间开始晚于结束时表示跨夜时段（如 22:00–06:00）。
+	ScheduleRanges []ScheduleRange `json:"scheduleRanges"`
 	// LaunchAtLogin 让应用在用户登录系统后自动启动。
 	// 由平台层写入系统的登录项/启动项（macOS 登录项、Windows 启动注册表）。
 	LaunchAtLogin bool `json:"launchAtLogin"`
@@ -108,8 +108,7 @@ func Default() Settings {
 		PauseOnMedia:          true,
 		AutoStart:             true,
 		ScheduleEnabled:       false,
-		ScheduleStart:         defaultScheduleStart,
-		ScheduleEnd:           defaultScheduleEnd,
+		ScheduleRanges:        []ScheduleRange{{Start: defaultScheduleStart, End: defaultScheduleEnd}},
 		Onboarded:             false,
 		Language:              "",
 		Theme:                 "system",
@@ -200,9 +199,9 @@ func (s Settings) withDefaults() Settings {
 	if s.DailyGoalMin > maxDailyGoalMin {
 		s.DailyGoalMin = maxDailyGoalMin
 	}
-	// 工作时间段：空值或无法解析的时间回退默认值，合法值统一成 "HH:MM"。
-	s.ScheduleStart = normalizeClock(s.ScheduleStart, d.ScheduleStart)
-	s.ScheduleEnd = normalizeClock(s.ScheduleEnd, d.ScheduleEnd)
+	// 工作时间段：空列表回退为默认时段；每个区间的时间规范成 "HH:MM"，
+	// 无法解析的时间回退默认值。
+	s.ScheduleRanges = normalizeScheduleRanges(s.ScheduleRanges)
 	// 空快捷键是有意义的用户选择（禁用该操作）。Load 先把 JSON 解码到
 	// Default()，因此旧文件中缺失的字段天然会保留默认值；这里不能再把
 	// 显式保存的空串补回默认值，否则用户在设置页清空快捷键后一重启就会复活。
@@ -266,7 +265,35 @@ func Load() (Settings, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return Default(), err
 	}
+	s = migrateLegacySchedule(data, s)
 	return s.withDefaults(), nil
+}
+
+// migrateLegacySchedule 把 0.2.x 的单时段字段（scheduleStart/scheduleEnd）
+// 迁移到新的 scheduleRanges 列表。仅当文件中没有 scheduleRanges 字段时
+// 生效，避免覆盖用户已经保存的新格式。
+func migrateLegacySchedule(data []byte, s Settings) Settings {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return s
+	}
+	if _, ok := raw["scheduleRanges"]; ok {
+		return s
+	}
+	startRaw, hasStart := raw["scheduleStart"]
+	endRaw, hasEnd := raw["scheduleEnd"]
+	if !hasStart && !hasEnd {
+		return s
+	}
+	start, end := defaultScheduleStart, defaultScheduleEnd
+	if hasStart {
+		_ = json.Unmarshal(startRaw, &start)
+	}
+	if hasEnd {
+		_ = json.Unmarshal(endRaw, &end)
+	}
+	s.ScheduleRanges = []ScheduleRange{{Start: start, End: end}}
+	return s
 }
 
 // Save 将设置写入磁盘，必要时创建目录。
