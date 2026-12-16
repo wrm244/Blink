@@ -3,7 +3,7 @@
 //
 // 由 Go 端在拦截窗口关闭后通过 blink:close-request 事件唤起（目前仅 Windows）。
 // 之所以自绘而不用系统对话框：Windows 的 MessageBox 无法自定义按钮文字，
-// 也没有"记住我的选择"复选框，详见 prefs_close_windows.go 的说明。
+// 也没有"记住我的选择"复选框，详见 internal/prefs/close_windows.go 的说明。
 import GButton from '@/components/GButton.vue'
 import { Check, LogOut, MinusCircle } from '@lucide/vue'
 import { onMounted, onUnmounted, nextTick, ref, watch } from 'vue'

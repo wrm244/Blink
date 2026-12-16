@@ -4,7 +4,7 @@
 
 import { Events } from '@wailsio/runtime'
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import type { State } from '@bindings/blink/internal/breakengine/models'
 import type { Settings } from '@bindings/blink/internal/config/models'
 
@@ -125,16 +125,25 @@ export function useEngineState() {
 
   /** 完成引导流程 */
   async function completeOnboarding() {
+    const prevOnboarded = s.onboarded
     s.onboarded = true
     try {
       await BreakService.SaveSettings({ ...s })
     } catch (err) {
-      // 保存失败：保持未完成状态，用户可重试。
+      // 保存失败：回滚本地引导标记并保持未完成状态，用户可重试。
+      s.onboarded = prevOnboarded
       console.error('保存引导设置失败', err)
       return
     }
+    try {
+      await BreakService.CompleteOnboarding()
+    } catch (err) {
+      // 后端已完成保存但启动引擎失败：保留 onboarded 以便重试，
+      // 不把整次引导视为成功（不更新快照、不清 dirty）。
+      console.error('完成引导失败', err)
+      return
+    }
     savedSnapshot = { ...s }
-    await BreakService.CompleteOnboarding()
     dirty.value = false
   }
 

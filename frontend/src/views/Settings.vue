@@ -15,7 +15,7 @@ import { Check, Clock, Coffee, Info, Keyboard, Languages, Monitor, Moon, PanelLe
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Events } from '@wailsio/runtime'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import { useEngineState } from '@/composables/useEngineState'
 import { useCycleStatus } from '@/composables/useCycleStatus'
 import { useTimingConfig } from '@/composables/useTimingConfig'
@@ -59,7 +59,9 @@ function resolveClose(action: 'background' | 'quit' | 'cancel', remember: boolea
   // 后端在 remember 时会自己落盘，这里同步本地副本（含保存快照），
   // 否则用户下次改别的设置一保存，就会把刚记住的选择覆盖回旧值。
   if (remember && action !== 'cancel') applyExternal({ closeAction: action })
-  BreakService.ResolveClose(action, remember)
+  BreakService.ResolveClose(action, remember).catch((err) => {
+    console.error('处理关闭确认失败', err)
+  })
 }
 
 // 数据加载完成、界面渲染就绪后通知 Go 端显示窗口，避免白屏。

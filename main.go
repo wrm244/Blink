@@ -8,7 +8,11 @@ import (
 
 	"blink/internal/breakengine"
 	"blink/internal/config"
+	"blink/internal/prefs"
+	"blink/internal/service"
+	"blink/internal/shortcuts"
 	"blink/internal/stats"
+	"blink/internal/tray"
 )
 
 // Wails 使用 Go 的 embed 包将前端构建产物嵌入二进制文件。
@@ -16,12 +20,12 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// 包级句柄，在 main 中装配，由辅助 goroutine 读取。
-var (
-	app        *application.App
-	engine     *breakengine.Engine
-	statsStore *stats.Store
-)
+// Windows 托盘通知区图标（.ico）。Windows 通知区不支持文字标签，只能显示
+// 图标；macOS 用文字倒计时，忽略该资源。embed 路径相对根包，因此图标
+// 字节由这里嵌入后再传给 internal/tray。
+//
+//go:embed build/windows/icon.ico
+var windowsTrayIcon []byte
 
 func init() {
 	// 注册事件，为前端提供有类型的 JS/TS API。
@@ -38,34 +42,28 @@ func main() {
 		settings = config.Default()
 	}
 
-	// 在构建菜单前初始化托盘菜单语言。显式设置优先；空值（跟随系统）
-	// 时 setMenuLanguage 内部按系统语言解析，与前端 detectSystemLocale
-	// 保持一致，避免界面英文、托盘中文的分裂。
-	setMenuLanguage(settings.Language)
+	engine := breakengine.New(settings)
 
-	engine = breakengine.New(settings)
 	// 注入每日统计存储（与 settings.json 同目录），引擎在阶段切换时记录。
 	// 攒批落盘：后台 goroutine 每 30 秒同步，应用退出时强制 flush。
-	statsStore = stats.New(stats.DefaultPath())
+	statsStore := stats.New(stats.DefaultPath())
 	statsStore.Start()
 	engine.SetStatsStore(statsStore)
 
-	app = application.New(application.Options{
+	var prefsMgr *prefs.Manager
+	app := application.New(application.Options{
 		Name:        "Blink",
 		Description: "Smart break reminders to ease eye strain, modelled on the 20-20-20 rule.",
-		Services: []application.Service{
-			application.NewService(NewBreakService(engine)),
-		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
 		// SingleInstance：用户再次双击二进制时不再启动新进程，而是通知
 		// 已在运行的实例把设置窗口拉到前台。回调在独立 goroutine 上触发，
-		// showPreferences 对 goroutine 调用者是安全的（已有窗口走 Show/Focus）。
+		// Show 对 goroutine 调用者是安全的（已有窗口走 Show/Focus）。
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.blink.app",
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
-				showPreferences()
+				prefsMgr.Show()
 			},
 		},
 		Mac: application.MacOptions{
@@ -82,13 +80,34 @@ func main() {
 		},
 	})
 
-	buildTray()
-	registerAll(settings)
+	prefsMgr = prefs.New(app, engine)
+	trayMgr := tray.New(app, engine, tray.Actions{
+		ShowPreferences: prefsMgr.Show,
+		ShowStats:       prefsMgr.ShowStats,
+		Quit:            prefsMgr.Quit,
+	}, tray.Options{WindowsIcon: windowsTrayIcon})
+	shortcutsMgr := shortcuts.New(app, engine, prefsMgr.Show)
+	svc := service.New(service.Deps{
+		Engine:    engine,
+		Prefs:     prefsMgr,
+		Shortcuts: shortcutsMgr,
+		Menu:      trayMgr,
+	})
+
+	// 在 Run 之前注册服务；application.NewService 调用保留在根包中供
+	// Wails 绑定生成器静态扫描到服务类型。
+	app.RegisterService(application.NewService(svc))
+
+	// 在构建菜单前同步托盘语言。语言为空（跟随系统）时 SetLanguage 内部
+	// 按系统语言解析，与前端 detectSystemLocale 保持一致。
+	trayMgr.SetLanguage(settings.Language)
+	trayMgr.Build()
+	shortcutsMgr.RegisterAll(settings)
 
 	// 保持菜单栏状态和菜单标签与引擎同步。
-	// 必须在 goroutine 上跑：initTrayStatus 末尾要更新托盘标签，
+	// 必须在 goroutine 上跑：InitStatus 末尾要更新托盘标签，
 	// 那会 InvokeSync 回主线程。
-	go initTrayStatus()
+	go trayMgr.InitStatus()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

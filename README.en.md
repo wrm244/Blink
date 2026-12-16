@@ -123,15 +123,18 @@ wails3 task darwin:dmg          # -> bin/Blink-<version>-<arch>.dmg
 ## Architecture Overview
 
 ```
-├── main.go                 # Entry point & Wails app init
-├── tray.go                 # Menu-bar tray + dropdown (i18n)
-├── shortcuts.go            # Global hotkey registration
-├── prefs.go                # Preferences window management
-├── breakservice.go         # Wails Service for frontend calls (onboarding gate + engine control)
-│
+├── main.go                 # Entry point: embeds assets and wires managers
+
 ├── internal/
 │   ├── breakengine/        # Timer state machine (phases, idle detection, sleep recovery)
 │   ├── config/             # Settings struct + JSON persistence
+│   ├── service/            # Wails Service for frontend calls (onboarding gate + engine control)
+│   ├── prefs/              # Preferences window lifecycle + close-confirm flow
+│   ├── tray/               # Menu-bar tray, dropdown and status text (i18n)
+│   ├── shortcuts/          # Global hotkey registration
+│   ├── nav/                # One-shot navigation target (tab to open)
+│   ├── stats/              # Daily focus/break statistics store
+│   ├── atomicfile/         # Atomic file writes
 │   └── platform/           # CGo: macOS idle time + NSSound chime
 │
 └── frontend/src/

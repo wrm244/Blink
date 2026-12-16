@@ -204,26 +204,24 @@ func (s *Store) markDirty() {
 
 // AddFocus 向指定日期累加专注秒数。日期取自 t 的本地日期。
 // 只标记 dirty，由后台 flushLoop 定时落盘。
-// closedNow 报告 Store 是否已经 Close。取生命周期锁而不是数据锁：
-// 与 Start/Close 用同一把锁串行化，避免"以为还开着、其实已 flush 完"。
-func (s *Store) closedNow() bool {
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	return s.closed
-}
-
+//
+// 关闭检查与写入在同一把 lifecycleMu 下完成（顺序固定为
+// lifecycleMu → mu）：若先查询 closed 再单独锁 mu 写入，Close() 可能在
+// 两步之间完成最终 flush，随后写入的数据永远不会落盘。
 func (s *Store) AddFocus(t time.Time, sec int) {
 	if sec <= 0 {
 		return
 	}
+	key := t.Format(dateKeyLayout)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	// 关闭之后（退出流程中在途的引擎 tick）再写入没有意义：flushLoop 已退出，
 	// 没人会把这份数据落盘。直接丢弃并留痕，好过静默留下一个永远不会保存的
 	// dirty 标记。
-	if s.closedNow() {
+	if s.closed {
 		log.Printf("blink/stats: Store 已关闭，丢弃 %d 秒记录", sec)
 		return
 	}
-	key := t.Format(dateKeyLayout)
 	s.mu.Lock()
 	d := s.data[key]
 	d.FocusSec += sec
@@ -233,19 +231,19 @@ func (s *Store) AddFocus(t time.Time, sec int) {
 }
 
 // AddBreak 向指定日期累加休息秒数，并根据 isLong 递增对应休息次数。
-// 只标记 dirty，由后台 flushLoop 定时落盘。
+// 只标记 dirty，由后台 flushLoop 定时落盘。关闭检查与写入的锁顺序
+// 同 AddFocus。
 func (s *Store) AddBreak(t time.Time, sec int, isLong bool) {
 	if sec <= 0 {
 		return
 	}
-	// 关闭之后（退出流程中在途的引擎 tick）再写入没有意义：flushLoop 已退出，
-	// 没人会把这份数据落盘。直接丢弃并留痕，好过静默留下一个永远不会保存的
-	// dirty 标记。
-	if s.closedNow() {
+	key := t.Format(dateKeyLayout)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.closed {
 		log.Printf("blink/stats: Store 已关闭，丢弃 %d 秒记录", sec)
 		return
 	}
-	key := t.Format(dateKeyLayout)
 	s.mu.Lock()
 	d := s.data[key]
 	d.BreakSec += sec

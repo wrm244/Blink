@@ -349,16 +349,19 @@ func TestStatsResetRecordsPartialFocus(t *testing.T) {
 }
 
 // TestStatsSleepGapDuringFocusRecordsPartial 验证专注被休眠打断时，
-// 已专注的时间被记录而不是丢失。
+// 只记录休眠前已专注的时间，休眠间隔本身不计入统计。
 func TestStatsSleepGapDuringFocusRecordsPartial(t *testing.T) {
 	e := newTestEngine()
 	startEngine(e)
-	e.phaseStart = e.phaseStart.Add(-300 * time.Second) // 已专注 5 分钟
+	now := time.Now()
+	e.phaseStart = now.Add(-300 * time.Second) // 已专注 5 分钟
+	e.lastTick = now.Add(-65 * time.Second)     // 其中最后 65 秒处于休眠
 
-	e.tick(time.Now().Add(sleepGap + time.Minute)) // 休眠打断
+	e.tick(now) // gap=65s > sleepGap，触发休眠处理
 
-	d := e.statsStore.GetDay(time.Now().Year(), time.Now().Month(), time.Now().Day())
-	if d.FocusSec < 299 || d.FocusSec > 301 {
-		t.Errorf("休眠打断后专注统计=%d秒，应为 ~300", d.FocusSec)
+	d := e.statsStore.GetDay(now.Year(), now.Month(), now.Day())
+	// 实际专注 = 300s - 65s（休眠）= 235s
+	if d.FocusSec < 232 || d.FocusSec > 238 {
+		t.Errorf("休眠打断后专注统计=%d秒，应为 ~235（不含 65 秒休眠间隔）", d.FocusSec)
 	}
 }

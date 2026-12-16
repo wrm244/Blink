@@ -192,3 +192,15 @@ func TestFlushDoesNotBlockWrites(t *testing.T) {
 		t.Errorf("FocusSec=%d，应为 90", got)
 	}
 }
+
+// TestAddAfterCloseIsDropped 防止 Close 完成最终 flush 后仍有写入标记 dirty
+// 却永不落盘（关闭检查与写入必须原子）。
+func TestAddAfterCloseIsDropped(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "stats.json"))
+	s.Close()
+	s.AddFocus(time.Now(), 60)
+	s.AddBreak(time.Now(), 20, false)
+	if d := s.GetDay(time.Now().Year(), time.Now().Month(), time.Now().Day()); d.FocusSec != 0 || d.BreakSec != 0 {
+		t.Fatalf("关闭后写入不应被记录：%+v", d)
+	}
+}

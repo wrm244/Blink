@@ -5,7 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, Coffee, Activity, Calen
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Events } from '@wailsio/runtime'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import { useStatsData, fmtDuration, fmtMinutes, intensity } from '@/composables/useStatsData'
 import type { State } from '@bindings/blink/internal/breakengine/models'
 

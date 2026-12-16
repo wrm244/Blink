@@ -3,8 +3,6 @@
 
 /**
  * BreakService 是前端通过 Wails 绑定调用的 Go 类型。
- * 它是 break engine 之上的薄封装：engine 拥有计时状态机，
- * 此服务仅转发用户操作和设置。
  * @module
  */
 
@@ -14,23 +12,23 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as breakengine$0 from "./internal/breakengine/models.js";
+import * as breakengine$0 from "../breakengine/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as config$0 from "./internal/config/models.js";
+import * as config$0 from "../config/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as stats$0 from "./internal/stats/models.js";
+import * as stats$0 from "../stats/models.js";
 
 /**
  * AckClose 由前端在收到 blink:close-request、确认弹窗已显示后立即调用，
  * 用来停掉 Go 端的兜底定时器。
  * 
  * 拆成"接管 + 决定"两步，是为了让兜底超时只衡量前端的响应能力，
- * 而不把用户对着弹窗思考的时间也算进去（详见 prefs_close.go）。
+ * 而不把用户对着弹窗思考的时间也算进去（详见 internal/prefs/close_flow.go）。
  */
 export function AckClose(): $CancellablePromise<void> {
-    return $Call.ByID(799088405);
+    return $Call.ByID(560308630);
 }
 
 /**
@@ -38,14 +36,14 @@ export function AckClose(): $CancellablePromise<void> {
  * 在用户完成首次设置界面后调用一次。
  */
 export function CompleteOnboarding(): $CancellablePromise<void> {
-    return $Call.ByID(1404130892);
+    return $Call.ByID(1579862775);
 }
 
 /**
  * GetDayStats 返回指定日期的统计。year 为完整年份，month 为 1-12，day 为 1-31。
  */
 export function GetDayStats(year: number, month: number, day: number): $CancellablePromise<stats$0.DayStats> {
-    return $Call.ByID(4019884167, year, month, day);
+    return $Call.ByID(3315457846, year, month, day);
 }
 
 /**
@@ -54,7 +52,7 @@ export function GetDayStats(year: number, month: number, day: number): $Cancella
  * 前端据此渲染日历热力图。返回的 map key 为日期号（1-31）。
  */
 export function GetMonthlyStats(year: number, month: number): $CancellablePromise<{ [_ in `${number}`]?: stats$0.DayStats } | null> {
-    return $Call.ByID(738930098, year, month);
+    return $Call.ByID(1755072815, year, month);
 }
 
 /**
@@ -63,21 +61,21 @@ export function GetMonthlyStats(year: number, month: number): $CancellablePromis
  * 返回空串表示无待处理导航。
  */
 export function GetPendingNav(): $CancellablePromise<string> {
-    return $Call.ByID(3788134886);
+    return $Call.ByID(3873838623);
 }
 
 /**
  * GetSettings 返回当前设置。
  */
 export function GetSettings(): $CancellablePromise<config$0.Settings> {
-    return $Call.ByID(1540088907);
+    return $Call.ByID(3987174434);
 }
 
 /**
  * GetState 返回引擎的当前快照供 UI 渲染。
  */
 export function GetState(): $CancellablePromise<breakengine$0.State> {
-    return $Call.ByID(3372297283);
+    return $Call.ByID(791469664);
 }
 
 /**
@@ -86,54 +84,50 @@ export function GetState(): $CancellablePromise<breakengine$0.State> {
  * 因此外部链接必须经由此方法交给操作系统处理。
  */
 export function OpenURL(url: string): $CancellablePromise<void> {
-    return $Call.ByID(1998364963, url);
+    return $Call.ByID(356829602, url);
 }
 
 /**
  * Pause 冻结倒计时。
  */
 export function Pause(): $CancellablePromise<void> {
-    return $Call.ByID(418148724);
+    return $Call.ByID(45524389);
 }
 
 /**
  * PostponeBreak 取消当前/即将到来的休息并重新开始专注周期。
  */
 export function PostponeBreak(): $CancellablePromise<void> {
-    return $Call.ByID(2245288207);
+    return $Call.ByID(1825771050);
 }
 
 /**
  * Reset 清除长休息计数器并重新开始专注周期。
  */
 export function Reset(): $CancellablePromise<void> {
-    return $Call.ByID(702969893);
+    return $Call.ByID(2784609784);
 }
 
 /**
  * ResolveClose 接收前端关闭确认弹窗的结果，决定设置窗口关闭后的去向。
  * 
  * action 取 config.CloseActionBackground（保留在后台运行）、
- * config.CloseActionQuit（完全退出）或 closeActionCancel（用户取消，
- * 窗口保持打开）。remember 为 true 时把这次选择写入设置，之后关闭窗口
- * 不再询问——用户可在"选项 → 关闭窗口时"改回每次询问。
+ * config.CloseActionQuit（完全退出）或用户取消。remember 为 true 时把这次
+ * 选择写入设置，之后关闭窗口不再询问——用户可在"选项 → 关闭窗口时"改回
+ * 每次询问。
  * 
- * 该流程目前只有 Windows 会触发（其它平台不安装关闭钩子，前端也就
- * 收不到 blink:close-request 事件），但方法本身是平台无关的。
- * 
- * 线程：本方法是 Wails 绑定调用，运行在主线程上。窗口 Hide 与 app.Quit
- * 内部都会 InvokeSync 回主线程，直接调用会死锁，因此实际动作必须甩到
- * goroutine 上执行（与 ShowWindow 同理）。
+ * 该流程目前只有 Windows 会触发（其它平台不安装关闭钩子），但方法本身
+ * 是平台无关的。线程语义见 internal/prefs.ResolveClose。
  */
 export function ResolveClose(action: string, remember: boolean): $CancellablePromise<void> {
-    return $Call.ByID(2304484110, action, remember);
+    return $Call.ByID(1727827297, action, remember);
 }
 
 /**
  * Resume 继续暂停的倒计时。
  */
 export function Resume(): $CancellablePromise<void> {
-    return $Call.ByID(389386909);
+    return $Call.ByID(192686850);
 }
 
 /**
@@ -142,7 +136,7 @@ export function Resume(): $CancellablePromise<void> {
  * 而此方法本身就在主线程上运行（它是 Wails 绑定调用）。
  */
 export function SaveSettings(settings: config$0.Settings): $CancellablePromise<void> {
-    return $Call.ByID(1647017906, settings);
+    return $Call.ByID(1564783325, settings);
 }
 
 /**
@@ -152,33 +146,33 @@ export function SaveSettings(settings: config$0.Settings): $CancellablePromise<v
  * 主线程执行，直接调用会死锁。
  */
 export function ShowWindow(): $CancellablePromise<void> {
-    return $Call.ByID(797210007);
+    return $Call.ByID(754052408);
 }
 
 /**
  * SkipBreak 结束当前休息或休息前提醒。
  */
 export function SkipBreak(): $CancellablePromise<void> {
-    return $Call.ByID(1930743036);
+    return $Call.ByID(4134423761);
 }
 
 /**
  * StartBreakNow 立即开始休息，跳过休息前提醒。
  */
 export function StartBreakNow(): $CancellablePromise<void> {
-    return $Call.ByID(2949039075);
+    return $Call.ByID(2242835146);
 }
 
 /**
  * StartEngine 启动倒计时（手动停止或暂停后使用）。
  */
 export function StartEngine(): $CancellablePromise<void> {
-    return $Call.ByID(1005774672);
+    return $Call.ByID(3623714825);
 }
 
 /**
  * StopEngine 完全停止倒计时。
  */
 export function StopEngine(): $CancellablePromise<void> {
-    return $Call.ByID(729946672);
+    return $Call.ByID(3248269795);
 }

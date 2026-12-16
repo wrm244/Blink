@@ -4,7 +4,7 @@
 // 其余为静态行。无图标、无 logo——设置页 hero 已有品牌区，这里保持克制。
 import GlassPanel from '@/components/GlassPanel.vue'
 import { ArrowUpRight } from '@lucide/vue'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import { useI18n } from 'vue-i18n'
 // 从 package.json 读取版本号，避免在 UI 里硬编码导致版本漂移。
 import pkg from '../../../package.json'

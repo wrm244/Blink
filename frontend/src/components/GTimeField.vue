@@ -51,6 +51,12 @@ function onRaw(v: string) {
   raw.value = v.replace(/[^\d]/g, '').slice(0, 4)
 }
 function onBlur() {
+  // 已由 bump() 退出编辑态（步进按钮在 input 聚焦时被点击），
+  // 此时 raw 可能已过期，不能再拿它覆盖刚步进的值。
+  if (!editing.value) {
+    cancelEdit = false
+    return
+  }
   if (cancelEdit) {
     cancelEdit = false
     editing.value = false
@@ -70,8 +76,16 @@ let pressTimer: number | undefined
 let pressInterval: number | undefined
 
 function bump(d: number) {
-  editing.value = false
-  set(props.modelValue + d)
+  // 按钮 pointerdown 阻止了默认行为，输入框会保持聚焦：显式结束编辑态，
+  // 并以输入框里当前数字为基准步进，否则 blur 时旧 raw 会把步进覆盖回去。
+  let base = props.modelValue
+  if (editing.value) {
+    const n = parseInt(raw.value, 10)
+    if (!Number.isNaN(n)) base = n
+    editing.value = false
+    inputEl.value?.blur()
+  }
+  set(base + d)
 }
 function startPress(d: number) {
   bump(d)

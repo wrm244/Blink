@@ -2,7 +2,7 @@
 // 负责按月份加载日历数据、按日期加载详情，以及格式化时长。
 
 import { ref, computed } from 'vue'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import type { DayStats } from '@bindings/blink/internal/stats/models'
 
 // DayMap 是日历数据：key 为日期号（1-31），value 为该日统计。

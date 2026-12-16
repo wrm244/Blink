@@ -144,6 +144,13 @@ func normalizeAccelerator(acc string) string {
 	return strings.Join(parts, "+")
 }
 
+// Normalize 返回校验与补全后的设置副本：补齐零值/无效字段，把快捷键
+// 归一化为当前平台语法。幂等。SaveSettings 等入口用它保证落盘内容与
+// 应用于引擎/快捷键的运行态一致。
+func Normalize(s Settings) Settings {
+	return s.withDefaults()
+}
+
 // withDefaults 返回 s 中零值/无效值被替换为默认值后的设置。
 // 这确保旧的存档文件在新增字段后仍然有效。
 func (s Settings) withDefaults() Settings {
@@ -166,6 +173,14 @@ func (s Settings) withDefaults() Settings {
 	if s.IdleThresholdMin < 1 {
 		s.IdleThresholdMin = d.IdleThresholdMin
 	}
+	// 上限与设置页字段（useTimingConfig.ts）保持一致，避免手改配置或旧
+	// 版本写入的超大值在引擎里换算 time.Duration 时溢出或行为异常。
+	s.FocusDurationMin = min(s.FocusDurationMin, maxFocusDurationMin)
+	s.ShortBreakDurationSec = min(s.ShortBreakDurationSec, maxShortBreakDurationSec)
+	s.LongBreakDurationMin = min(s.LongBreakDurationMin, maxLongBreakDurationMin)
+	s.LongBreakInterval = min(s.LongBreakInterval, maxLongBreakInterval)
+	s.PreBreakWarningSec = min(s.PreBreakWarningSec, maxPreBreakWarningSec)
+	s.IdleThresholdMin = min(s.IdleThresholdMin, maxIdleThresholdMin)
 	// DailyGoalMin 的 0 是合法值（不设目标），不能用"小于 1 回退默认"的
 	// 规则，否则用户关掉目标后一重启就复活。只夹取非法范围。
 	if s.DailyGoalMin < 0 {
@@ -196,6 +211,17 @@ func (s Settings) withDefaults() Settings {
 // 存量文件中大于前端上限的值会让步进器点一下「−」就跳到 min(max-步长) 上，
 // 用户会觉得数字被凭空吃掉。
 const maxDailyGoalMin = 8 * 60
+
+// 以下上限与 frontend/src/composables/useTimingConfig.ts 中各字段的 max
+// 保持一致。
+const (
+	maxFocusDurationMin      = 60
+	maxShortBreakDurationSec = 1200
+	maxLongBreakDurationMin  = 20
+	maxLongBreakInterval     = 10
+	maxPreBreakWarningSec    = 60
+	maxIdleThresholdMin      = 30
+)
 
 // configPath 返回设置文件的路径。它位于 OS 的用户级应用支持目录下
 // （macOS 上为 ~/Library/Application Support），用户通常不需要手动编辑。

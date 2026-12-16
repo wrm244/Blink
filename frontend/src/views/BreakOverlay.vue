@@ -3,7 +3,7 @@ import { ChevronRight } from '@lucide/vue'
 import { Events } from '@wailsio/runtime'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import { Phase } from '@bindings/blink/internal/breakengine/models'
 import { useRestScreen } from '@/composables/useRestScreen'
 

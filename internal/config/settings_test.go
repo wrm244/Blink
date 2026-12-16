@@ -44,3 +44,26 @@ func TestDailyGoalZeroSurvivesDefaults(t *testing.T) {
 		t.Errorf("合法每日目标被改写为 %d", got)
 	}
 }
+
+// TestNormalizeClampsToUIRanges 防止越界/溢出值进入引擎或落盘。
+func TestNormalizeClampsToUIRanges(t *testing.T) {
+	s := Default()
+	s.FocusDurationMin = 100000
+	s.ShortBreakDurationSec = 999999
+	s.LongBreakDurationMin = 500
+	s.LongBreakInterval = 99
+	s.PreBreakWarningSec = 500
+	s.IdleThresholdMin = 99
+	got := Normalize(s)
+	if got.FocusDurationMin != maxFocusDurationMin ||
+		got.ShortBreakDurationSec != maxShortBreakDurationSec ||
+		got.LongBreakDurationMin != maxLongBreakDurationMin ||
+		got.LongBreakInterval != maxLongBreakInterval ||
+		got.PreBreakWarningSec != maxPreBreakWarningSec ||
+		got.IdleThresholdMin != maxIdleThresholdMin {
+		t.Fatalf("越界字段未被夹取：%+v", got)
+	}
+	if again := Normalize(got); again != got {
+		t.Fatalf("Normalize 不幂等：%+v", again)
+	}
+}

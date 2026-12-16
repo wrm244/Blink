@@ -123,15 +123,18 @@ wails3 task darwin:dmg          # -> bin/Blink-<version>-<arch>.dmg
 ## 📦 架构概览
 
 ```
-├── main.go                 # 入口 & Wails 应用初始化
-├── tray.go                 # 菜单栏托盘 + 下拉菜单（含 i18n）
-├── shortcuts.go            # 全局快捷键注册
-├── prefs.go                # 设置窗口管理
-├── breakservice.go         # 前端调用的 Wails Service（引导门控 + 引擎控制）
-│
+├── main.go                 # 入口：嵌入资源并装配各管理器
+
 ├── internal/
 │   ├── breakengine/        # 计时状态机（阶段转换、空闲检测、睡眠恢复）
 │   ├── config/             # 设置结构体 + JSON 持久化
+│   ├── service/            # 前端调用的 Wails Service（引导门控 + 引擎控制）
+│   ├── prefs/              # 设置窗口生命周期 + 关闭确认流程
+│   ├── tray/               # 菜单栏托盘、下拉菜单与状态文本（含 i18n）
+│   ├── shortcuts/          # 全局快捷键注册
+│   ├── nav/                # 一次性导航目标（待打开的标签页）
+│   ├── stats/              # 每日专注/休息统计存储
+│   ├── atomicfile/         # 原子文件写入
 │   └── platform/           # CGo：macOS 空闲时间 + NSSound 提示音
 │
 └── frontend/src/

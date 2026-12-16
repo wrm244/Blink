@@ -13,7 +13,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { useI18n } from 'vue-i18n'
 import { Eye } from '@lucide/vue'
-import { BreakService } from '@bindings/blink'
+import { BreakService } from '@bindings/blink/internal/service'
 import type { State } from '@bindings/blink/internal/breakengine/models'
 import GButton from '@/components/GButton.vue'
 
