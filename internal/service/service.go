@@ -53,15 +53,64 @@ type BreakService struct {
 	prefs     Prefs
 	shortcuts Shortcuts
 	menu      Menu
+
+	// settingsSync 串行化保存设置后的后台副作用（快捷键重绑、托盘语言、
+	// 登录项同步），并只保留最新一份待处理设置，避免快速连续保存时
+	// 旧 goroutine 晚到覆盖新配置（见 queue.go）。
+	settingsSync *latestQueue[settingsSyncTask]
+}
+
+// settingsSyncTask 是一次待应用的后台设置副作用。
+type settingsSyncTask struct {
+	settings          config.Settings
+	syncLaunchAtLogin bool
 }
 
 // New 创建一个新的 BreakService。
 func New(deps Deps) *BreakService {
-	return &BreakService{
+	s := &BreakService{
 		engine:    deps.Engine,
 		prefs:     deps.Prefs,
 		shortcuts: deps.Shortcuts,
 		menu:      deps.Menu,
+	}
+	s.settingsSync = &latestQueue[settingsSyncTask]{}
+	s.settingsSync.init(s.applySettingsSideEffects)
+	return s
+}
+
+// enqueueSettingsSync 把副作用任务交给后台队列；队列未初始化时降级为
+// 单次 goroutine（例如测试直接构造零值 BreakService）。
+func (s *BreakService) enqueueSettingsSync(task settingsSyncTask) {
+	task.settings = task.settings.Clone()
+	if s.settingsSync == nil {
+		go s.applySettingsSideEffects(task)
+		return
+	}
+	s.settingsSync.enqueue(task)
+}
+
+// applySettingsSideEffects 在后台线程应用设置相关的系统级副作用。
+// 快捷键/菜单语言必须最终与最新设置一致；登录项只在 SaveSettings 路径
+// 同步（引导完成路径的首次保存已经由 SaveSettings 处理过）。
+func (s *BreakService) applySettingsSideEffects(task settingsSyncTask) {
+	settings := task.settings
+	if s.shortcuts != nil {
+		s.shortcuts.RegisterAll(settings.Clone())
+	}
+	// 语言为空表示"跟随系统"：SetLanguage 内部按系统语言解析，
+	// 因此无条件同步托盘菜单语言（否则用户把语言改回跟随系统后，
+	// 托盘仍停留在旧语言）。
+	if s.menu != nil {
+		s.menu.SetLanguage(settings.Language)
+	}
+	if task.syncLaunchAtLogin {
+		// 开机自启属于磁盘级系统操作（登录项/注册表），放到后台同步，
+		// 避免阻塞主线程上的保存流程。dev 模式（裸二进制）下
+		// SetLaunchAtLogin 会静默失败，不中断正常保存。
+		if err := platform.SetLaunchAtLogin(settings.LaunchAtLogin); err != nil {
+			log.Printf("blink: 更新开机自启失败：%v", err)
+		}
 	}
 }
 
@@ -105,23 +154,7 @@ func (s *BreakService) SaveSettings(settings config.Settings) error {
 	if settings.Onboarded && settings.ScheduleEnabled {
 		s.engine.Start()
 	}
-	go func() {
-		if s.shortcuts != nil {
-			s.shortcuts.RegisterAll(settings)
-		}
-		// 语言为空表示"跟随系统"：SetLanguage 内部按系统语言解析，
-		// 因此无条件同步托盘菜单语言（否则用户把语言改回跟随系统后，
-		// 托盘仍停留在旧语言）。
-		if s.menu != nil {
-			s.menu.SetLanguage(settings.Language)
-		}
-		// 开机自启属于磁盘级系统操作（登录项/注册表），放到后台同步，
-		// 避免阻塞主线程上的保存流程。dev 模式（裸二进制）下
-		// SetLaunchAtLogin 会静默失败，不中断正常保存。
-		if err := platform.SetLaunchAtLogin(settings.LaunchAtLogin); err != nil {
-			log.Printf("blink: 更新开机自启失败：%v", err)
-		}
-	}()
+	s.enqueueSettingsSync(settingsSyncTask{settings: settings, syncLaunchAtLogin: true})
 	return nil
 }
 
@@ -134,14 +167,7 @@ func (s *BreakService) CompleteOnboarding() error {
 		return err
 	}
 	s.engine.ApplySettings(settings)
-	go func() {
-		if s.shortcuts != nil {
-			s.shortcuts.RegisterAll(settings)
-		}
-		if s.menu != nil {
-			s.menu.SetLanguage(settings.Language)
-		}
-	}()
+	s.enqueueSettingsSync(settingsSyncTask{settings: settings})
 	s.engine.Start()
 	return nil
 }

@@ -15,7 +15,9 @@ const repoUrl = 'https://github.com/wrm244/Blink'
 
 // WebView 内 window.open 无法调起系统浏览器，须经 Go 侧 OpenURL 打开。
 function openRepo() {
-  BreakService.OpenURL(repoUrl)
+  BreakService.OpenURL(repoUrl).catch((err) => {
+    console.error('打开仓库链接失败', err)
+  })
 }
 </script>
 

@@ -1,10 +1,12 @@
 package tray
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"blink/internal/breakengine"
+	"blink/internal/config"
 )
 
 func newTestManager(lang string) *Manager {
@@ -132,6 +134,38 @@ func TestTrFallback(t *testing.T) {
 	m := newTestManager("xx")
 	if got := m.tr("quit"); got != "Quit Blink" {
 		t.Fatalf("tr(quit) fallback = %q, want English", got)
+	}
+}
+
+func TestSetLanguageRefreshesStatusText(t *testing.T) {
+	s := config.Default()
+	s.SoundEnabled = false
+	s.PauseOnMeeting = false
+	s.PauseOnMedia = false
+	e := breakengine.New(s)
+	e.Start()
+	defer e.Stop()
+
+	m := newTestManager("zh-CN")
+	m.engine = e
+	m.updateStatus(e.GetState())
+	m.statusMu.Lock()
+	zhTip := m.lastTooltip
+	m.statusMu.Unlock()
+	if !strings.Contains(zhTip, "专注中") {
+		t.Fatalf("初始中文 tooltip = %q", zhTip)
+	}
+
+	// 切换到英文后，即使没有新的 tick，状态文本也应立即变为英文。
+	m.SetLanguage("en")
+	m.statusMu.Lock()
+	enTip := m.lastTooltip
+	m.statusMu.Unlock()
+	if !strings.Contains(enTip, "focusing") {
+		t.Fatalf("切换英文后 tooltip = %q，应包含 focusing", enTip)
+	}
+	if enTip == zhTip {
+		t.Fatalf("切换语言后 tooltip 未刷新：%q", enTip)
 	}
 }
 

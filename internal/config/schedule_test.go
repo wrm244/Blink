@@ -76,6 +76,12 @@ func TestInSchedule(t *testing.T) {
 		{"overnight midday", true, []ScheduleRange{{"22:00", "06:00"}}, at(12, 0), false},
 		{"equal times empty", true, []ScheduleRange{{"09:00", "09:00"}}, at(9, 0), false},
 		{"invalid clock falls back to defaults", true, []ScheduleRange{{"", "bad"}}, at(10, 0), true},
+		{"loose spacing normalizes", true, []ScheduleRange{{" 9 : 5 ", " 12 : 0 "}}, at(9, 5), true},
+		{"loose spacing before start", true, []ScheduleRange{{" 9 : 5 ", " 12 : 0 "}}, at(9, 4), false},
+		{"invalid start falls back default start", true, []ScheduleRange{{"bad", "11:00"}}, at(9, 30), true},
+		{"invalid start before default start", true, []ScheduleRange{{"bad", "11:00"}}, at(8, 59), false},
+		{"invalid end falls back default end", true, []ScheduleRange{{"10:00", "bad"}}, at(17, 0), true},
+		{"invalid end after default end", true, []ScheduleRange{{"10:00", "bad"}}, at(18, 0), false},
 		{"multi morning at start", true, []ScheduleRange{{"09:00", "12:00"}, {"13:00", "18:00"}}, at(9, 0), true},
 		{"multi morning end", true, []ScheduleRange{{"09:00", "12:00"}, {"13:00", "18:00"}}, at(12, 0), false},
 		{"multi lunch gap", true, []ScheduleRange{{"09:00", "12:00"}, {"13:00", "18:00"}}, at(12, 30), false},
@@ -95,6 +101,48 @@ func TestInSchedule(t *testing.T) {
 				t.Fatalf("InSchedule(%s) = %v, want %v", tc.now.Format("15:04"), got, tc.expected)
 			}
 		})
+	}
+}
+
+func TestClockParsingMatchesLooseCanonical(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    string
+		wantMin int
+		ok      bool
+	}{
+		{"09:00", "09:00", 9 * 60, true},
+		{"9:5", "09:05", 9*60 + 5, true},
+		{" 9 : 5 ", "09:05", 9*60 + 5, true},
+		{"23:59", "23:59", 23*60 + 59, true},
+		{"24:00", "", 0, false},
+		{"09:60", "", 0, false},
+		{"bad", "", 0, false},
+		{"", "", 0, false},
+		{"1:2:3", "", 0, false},
+		{"\t07:30\n", "07:30", 7*60 + 30, true},
+	}
+	for _, tc := range tests {
+		got, ok := canonicalClock(tc.in)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("canonicalClock(%q) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.ok)
+		}
+		mins, mok := clockMinutes(tc.in)
+		if mok != tc.ok || (mok && mins != tc.wantMin) {
+			t.Errorf("clockMinutes(%q) = (%d, %v), want (%d, %v)", tc.in, mins, mok, tc.wantMin, tc.ok)
+		}
+	}
+}
+
+func TestSettingsCloneIsIndependent(t *testing.T) {
+	s := Default()
+	c := s.Clone()
+	c.ScheduleRanges[0].Start = "10:00"
+	if s.ScheduleRanges[0].Start != "09:00" {
+		t.Fatalf("修改克隆后原设置被改动：%+v", s.ScheduleRanges[0])
+	}
+	if c.ScheduleRanges == nil || &c.ScheduleRanges[0] == &s.ScheduleRanges[0] {
+		t.Fatal("Clone 应分配独立的 ScheduleRanges 切片")
 	}
 }
 

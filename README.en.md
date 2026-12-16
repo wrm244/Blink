@@ -31,6 +31,7 @@ Blink is a desktop app for macOS and Windows. It stays out of your way, gives yo
 | Menu-bar status and actions | Shows the time remaining in the menu bar; start a break now, skip, postpone, pause/resume, reset the cycle, open settings, or quit |
 | Meeting and media auto-pause | On macOS, Blink pauses while any application is using the microphone or playing audio, then resumes automatically when the activity ends so meetings and videos are not interrupted |
 | Idle and sleep aware | Pauses after a period of inactivity; after system sleep, resets the focus period instead of firing a stale break |
+| Work schedule | Configure multiple daily work ranges (for example morning and afternoon with a lunch gap); starts and stops the timer automatically at range boundaries, supports overnight ranges and migrates legacy single-range settings |
 | Statistics and daily goal | Monthly focus time, break time, break count, and active days, plus a calendar heatmap and a daily focus goal ring |
 | Global shortcuts | Four customizable shortcuts for starting a break, skipping, postponing, and opening settings |
 | Appearance and language | Dark, light, or system theme; Simplified Chinese and English UI with matching localized tray menus |

@@ -25,6 +25,10 @@ export function useEngineState() {
   const completing = ref(false)
   const onboardingFailed = ref(false)
   let off: (() => void) | undefined
+  let disposed = false
+  // tickVersion 在每次收到 blink:tick 时递增；异步 GetState 返回时若已有
+  // 更新的 tick，就不能用旧快照覆盖它。
+  let tickVersion = 0
 
   // 上次保存的设置快照，用于 Discard 恢复。
   let savedSnapshot: Settings | null = null
@@ -67,8 +71,10 @@ export function useEngineState() {
     loadFailed.value = false
     const ok = await loadSettings()
     if (ok) {
+      const seq = tickVersion
       try {
-        state.value = await BreakService.GetState()
+        const st = await BreakService.GetState()
+        if (seq === tickVersion) state.value = st
       } catch (err) {
         console.error('读取引擎状态失败', err)
       }
@@ -83,21 +89,34 @@ export function useEngineState() {
     // reject（后端未就绪、IPC 超时）就让 ready 永远为 false——用户点
     // 托盘里的"设置"后窗口根本不出现，也没有任何报错提示。
     if (!(await loadSettings())) {
+      if (disposed) return
       // 只重试一次：多半是后端 Service 尚未绑定完成的瞬时失败。
       await new Promise((r) => setTimeout(r, 400))
+      if (disposed) return
       loadFailed.value = false
       await loadSettings()
     }
+    if (disposed) return
+    const seq = tickVersion
     try {
-      state.value = await BreakService.GetState()
+      const st = await BreakService.GetState()
+      if (!disposed && seq === tickVersion) state.value = st
     } catch (err) {
       // 状态读不到不影响设置界面：tick 事件到达后会自然填充。
       console.error('读取引擎状态失败', err)
     }
-    off = Events.On('blink:tick', (ev: { data: State }) => { state.value = ev.data })
+    if (disposed) return
+    off = Events.On('blink:tick', (ev: { data: State }) => {
+      tickVersion++
+      state.value = ev.data
+    })
     ready.value = true
   })
-  onUnmounted(() => off?.())
+  onUnmounted(() => {
+    disposed = true
+    off?.()
+    off = undefined
+  })
 
   /** 标记为有未保存的更改 */
   function touch() { dirty.value = true; saved.value = false; editVersion++ }

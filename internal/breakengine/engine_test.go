@@ -355,7 +355,7 @@ func TestStatsSleepGapDuringFocusRecordsPartial(t *testing.T) {
 	startEngine(e)
 	now := time.Now()
 	e.phaseStart = now.Add(-300 * time.Second) // 已专注 5 分钟
-	e.lastTick = now.Add(-65 * time.Second)     // 其中最后 65 秒处于休眠
+	e.lastTick = now.Add(-65 * time.Second)    // 其中最后 65 秒处于休眠
 
 	e.tick(now) // gap=65s > sleepGap，触发休眠处理
 

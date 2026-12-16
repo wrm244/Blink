@@ -51,13 +51,21 @@ onMounted(() => {
     closeAsk.value = true
     // 立刻回执，停掉后端的兜底定时器——弹窗已经在用户眼前了，
     // 接下来等多久都属于他的思考时间，不该被自动收场打断。
-    BreakService.AckClose()
+    BreakService.AckClose().catch((err) => {
+      console.error('确认关闭请求失败', err)
+    })
   })
   // 托盘菜单的"统计"项在窗口已存在时通过 blink:nav 事件请求切 tab
   // （窗口首次创建时走 GetPendingNav，见 tray.go showStats）。
   offNav = Events.On('blink:nav', (ev: { data: string }) => {
     // 只接受已知标签页，忽略后端/外部发来的未知值。
+    if (!isTab(ev.data)) return
     setTab(ev.data)
+    // 后端 ShowStats 在窗口已存在时仍会写入 pending nav（供下一次冷启动
+    // 窗口兜底），这里立即消费掉，避免下次打开窗口被旧导航劫持。
+    BreakService.GetPendingNav().catch((err) => {
+      console.error('消费待处理导航失败', err)
+    })
   })
 })
 onUnmounted(() => {
@@ -97,7 +105,9 @@ watch(ready, async (v) => {
     } catch (err) {
       console.error('读取待处理导航失败', err)
     } finally {
-      BreakService.ShowWindow()
+      BreakService.ShowWindow().catch((err) => {
+        console.error('显示设置窗口失败', err)
+      })
     }
   }
 }, { immediate: true })
@@ -152,9 +162,21 @@ function discardChanges() {
   applyLocalePreference(s.language || '')
 }
 
-function startBreak() { BreakService.StartBreakNow() }
-function togglePause() { isPaused.value ? BreakService.Resume() : BreakService.Pause() }
-function reset() { BreakService.Reset() }
+function startBreak() {
+  BreakService.StartBreakNow().catch((err) => {
+    console.error('立即休息失败', err)
+  })
+}
+function togglePause() {
+  (isPaused.value ? BreakService.Resume() : BreakService.Pause()).catch((err) => {
+    console.error('切换暂停状态失败', err)
+  })
+}
+function reset() {
+  BreakService.Reset().catch((err) => {
+    console.error('重置周期失败', err)
+  })
+}
 
 // 设置字段（布尔、字符串或时间段列表通用）
 function setBool(field: keyof Settings, v: unknown) { (s as any)[field] = v; touch() }

@@ -2,7 +2,6 @@ package tray
 
 import (
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -35,25 +34,24 @@ func (m *Manager) InitStatus() {
 	m.updateStatus(m.engine.GetState())
 }
 
-var (
-	trayMu      sync.Mutex
-	lastLabel   string
-	lastTooltip string
-)
-
 // updateStatus 在状态文本变化时更新托盘的三处显示。
 // tooltip 与 statusItem（菜单首项）共享同一文本，由同一缓存判断驱动，
 // 避免重复计算与无变化的无效重绘。
 func (m *Manager) updateStatus(st breakengine.State) {
+	m.applyStatus(st)
+}
+
+// applyStatus 计算当前语言下的状态文本，并在文本变化时更新托盘显示。
+// 整个"计算 + 比较 + 应用"在 statusMu 内完成，避免语言切换与并发 tick
+// 事件交错时，用旧语言计算出的文本覆盖新语言结果。
+func (m *Manager) applyStatus(st breakengine.State) {
+	m.statusMu.Lock()
+	defer m.statusMu.Unlock()
 	label, tooltip := m.formatStatus(st)
-	trayMu.Lock()
-	if label == lastLabel && tooltip == lastTooltip {
-		trayMu.Unlock()
+	if label == m.lastLabel && tooltip == m.lastTooltip {
 		return
 	}
-	lastLabel, lastTooltip = label, tooltip
-	trayMu.Unlock()
-
+	m.lastLabel, m.lastTooltip = label, tooltip
 	if m.tray != nil {
 		m.tray.SetLabel(label)
 		m.tray.SetTooltip(tooltip)

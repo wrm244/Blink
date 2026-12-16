@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"blink/internal/config"
+	"blink/internal/stats"
 )
 
 func newScheduledEngine(start, end string) *Engine {
@@ -217,6 +218,115 @@ func TestScheduleInactiveGuardsIdleProbeAndControls(t *testing.T) {
 
 func clockOf(t time.Time) string {
 	return fmt.Sprintf("%02d:%02d", t.Hour(), t.Minute())
+}
+
+// TestSleepGapAcrossScheduleBoundaryExcludesSleepFromStats 固定休眠与
+// 下班时间重叠时的统计正确性：引擎应先结算休眠前的专注（扣除 2 小时
+// 休眠间隔），再按当前时间进入 inactive。若先 applySchedule，会把整段
+// 睡眠算成专注时长写进当日统计。
+func TestSleepGapAcrossScheduleBoundaryExcludesSleepFromStats(t *testing.T) {
+	now := time.Now()
+	// 构造一个确定不包含当前分钟的时段（当前分钟之后 1–2 分钟）。
+	s := config.Default()
+	s.SoundEnabled = false
+	s.ScheduleEnabled = true
+	s.ScheduleRanges = []config.ScheduleRange{
+		{Start: clockOf(now.Add(time.Minute)), End: clockOf(now.Add(2 * time.Minute))},
+	}
+	if s.InSchedule(now) {
+		t.Fatalf("测试前提失败：当前时间 %s 意外落在时段 %+v 内", clockOf(now), s.ScheduleRanges)
+	}
+
+	e := New(s)
+	e.SetStatsStore(stats.New("")) // 纯内存统计
+
+	e.mu.Lock()
+	e.phase = PhaseFocusing
+	e.total = e.focusDur()
+	// 睡前一直接近 2 小时前开始专注，真实专注 5 分钟后进入休眠。
+	e.phaseStart = now.Add(-2*time.Hour - 5*time.Minute)
+	e.phaseEnd = e.phaseStart.Add(e.focusDur())
+	e.lastTick = now.Add(-2 * time.Hour)
+	e.paused = false
+	e.mu.Unlock()
+
+	e.tick(now)
+
+	if e.phase != PhaseInactive {
+		t.Fatalf("休眠唤醒后处于时段外，阶段应为 inactive，得到 %s", e.phase)
+	}
+	day := e.GetDayStats(now.Year(), int(now.Month()), now.Day())
+	// 应只统计休眠前约 5 分钟（300s），绝不能包含 2 小时睡眠。
+	if day.FocusSec < 298 || day.FocusSec > 302 {
+		t.Fatalf("专注统计 = %d 秒，应约为 300 秒（排除休眠间隔）", day.FocusSec)
+	}
+}
+
+// TestCancelPreBreakDoesNotCountBreakOrPlaySound 验证 SkipBreak/Postpone
+// 取消休息前提醒时，休息从未真正开始：不累计休息统计/长休息次数，
+// 也不播放"休息结束"提示音。
+func TestCancelPreBreakDoesNotCountBreakOrPlaySound(t *testing.T) {
+	e := newTestEngine()
+	e.settings.SoundEnabled = true
+	var sounds []string
+	e.playSound = func(name string) { sounds = append(sounds, name) }
+
+	e.startFocus()
+	e.startPreBreak()
+	if len(sounds) != 1 || sounds[0] != soundPreBreak {
+		t.Fatalf("进入预提醒应播放一次提示音，得到 %v", sounds)
+	}
+	sounds = nil
+	e.breaksDone = 0
+
+	e.SkipBreak()
+
+	if e.phase != PhaseFocusing {
+		t.Fatalf("取消预提醒后应回到 focusing，得到 %s", e.phase)
+	}
+	if len(sounds) != 0 {
+		t.Fatalf("取消预提醒不应播放休息结束提示音，实际播放 %v", sounds)
+	}
+	if e.breaksDone != 0 {
+		t.Fatalf("取消预提醒不应计入短休息次数，得到 %d", e.breaksDone)
+	}
+	now := time.Now()
+	st := e.GetDayStats(now.Year(), int(now.Month()), now.Day())
+	if st.BreakSec != 0 || st.ShortBreaks != 0 || st.LongBreaks != 0 {
+		t.Fatalf("取消预提醒不应写入休息统计，得到 %+v", st)
+	}
+}
+
+// TestStaleGenerationTickIsIgnored 验证 Stop→Start 换代后，旧代后台循环
+// 携带的 tick 不能继续推进状态机（即使 started 已再次为 true）。
+func TestStaleGenerationTickIsIgnored(t *testing.T) {
+	e := newTestEngine()
+	e.audioProbe = func() (meeting, media bool) { return false, false }
+	now := time.Now()
+
+	e.mu.Lock()
+	e.started = true
+	e.generation = 2
+	e.phase = PhaseFocusing
+	e.total = e.focusDur()
+	e.phaseStart = now
+	e.phaseEnd = now.Add(-time.Second) // 旧代这轮 tick 会触发 startBreak
+	e.lastTick = now
+	e.idle = false
+	e.paused = false
+	e.mu.Unlock()
+
+	// 旧代 (gen=1) 的 tick 必须被忽略。
+	e.tickOnceFor(now, 1)
+	if e.phase != PhaseFocusing {
+		t.Fatalf("旧代 tick 推进了阶段到 %s", e.phase)
+	}
+
+	// 当前代 (gen=2) 应正常推进。
+	e.tickOnceFor(now, 2)
+	if !e.phase.IsBreak() {
+		t.Fatalf("当前代 tick 应开始休息，得到 %s", e.phase)
+	}
 }
 
 func TestStartRespectsSchedule(t *testing.T) {

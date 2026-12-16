@@ -62,39 +62,47 @@ func preferencesOptions() application.WebviewWindowOptions {
 	}
 }
 
+// foreground 把已存在的设置窗口显示并带到前台。
+//
+// Windows：Focus() 只调 SetForegroundWindow，后台进程（托盘常驻）会因
+// 前台锁定机制静默失败——窗口可见但藏在别的窗口后面。用 ForceForeground
+// （AttachThreadInput 绕过前台锁）补一刀；macOS/其它平台为空操作。
+// LockOSThread 保证 Attach/Detach 落在同一 OS 线程上（goroutine 随时可能
+// 被调度到别的线程，否则 detach 会失败）。
+//
+// 调用者必须不在主线程上：Show/Focus 内部 InvokeSync 回主线程。
+func (m *Manager) foreground(w application.Window) {
+	w.Show()
+	w.Focus()
+	if hwnd := w.NativeWindow(); hwnd != nil {
+		runtime.LockOSThread()
+		platform.ForceForeground(uintptr(hwnd))
+		runtime.UnlockOSThread()
+	}
+	platform.SetDockVisible(true)
+	platform.Activate()
+}
+
 // Show 显示设置窗口，首次调用时创建。
 //
 // 线程安全：可能从主线程（首次运行的 ServiceStartup 钩子）或
 // goroutine（托盘菜单 / 全局快捷键 / 单实例回调）调用。全新创建路径不调用
-// Show()/Focus()：NewWithOptions 已自行显示窗口（Hidden 未设置），
-// 而 Show() 执行可重入的 InvokeSync 会死锁主线程（InvokeSync 通过
-// dispatch_async 投递到主队列然后阻塞在 WaitGroup 上；如果调用者
-// 就是主线程，投递的 block 永远无法执行）。已有窗口分支（Show/Focus）
-// 仅从 goroutine 调用者到达，因此是安全的。
+// Show()/Focus()：窗口以 Hidden: true 创建，随后由前端的 ShowWindow 绑定
+// 在数据就绪后显示；而 Show() 执行可重入的 InvokeSync 会死锁主线程
+// （InvokeSync 通过 dispatch_async 投递到主队列然后阻塞在 WaitGroup 上；
+// 如果调用者就是主线程，投递的 block 永远无法执行）。已有窗口分支
+// （Show/Focus）仅从 goroutine 调用者到达，因此是安全的。
 func (m *Manager) Show() {
 	if m.app == nil {
 		return
 	}
 	if w, ok := m.app.Window.GetByName(windowName); ok && w != nil {
-		w.Show()
-		w.Focus()
-		// Windows：Focus() 只调 SetForegroundWindow，后台进程（托盘常驻）
-		// 会因前台锁定机制静默失败——窗口可见但藏在别的窗口后面。用
-		// ForceForeground（AttachThreadInput 绕过前台锁）补一刀；macOS/
-		// 其它平台为空操作。LockOSThread 保证 Attach/Detach 落在同一 OS
-		// 线程上（goroutine 随时可能被调度到别的线程，否则 detach 会失败）。
-		if hwnd := w.NativeWindow(); hwnd != nil {
-			runtime.LockOSThread()
-			platform.ForceForeground(uintptr(hwnd))
-			runtime.UnlockOSThread()
-		}
-		platform.SetDockVisible(true)
-		platform.Activate()
+		m.foreground(w)
 		return
 	}
-	// 全新创建：NewWithOptions 自行显示窗口（Hidden 为 false），
-	// 无论内联执行（app 已运行）还是延迟执行（app 仍在启动）都一样。
-	// 不要在此调用 Show()/Focus()。
+	// 全新创建：preferencesOptions 设置 Hidden: true，窗口初始隐藏；
+	// 前端加载完成并渲染后调 ShowWindow 显示，避免白屏闪烁。
+	// 不要在此调用 Show()/Focus()（原因见方法注释）。
 	w := m.app.Window.NewWithOptions(preferencesOptions())
 	// 设置窗口打开时应用是普通前台应用（Dock 图标 + Cmd-Tab）。
 	// 窗口关闭时回到菜单栏代理。默认关闭处理器销毁窗口，
@@ -113,29 +121,26 @@ func (m *Manager) Show() {
 // 设置窗口，避免窗口先白屏再显示内容。
 //
 // 绑定调用运行在主线程，而 Show/Focus 内部 InvokeSync 回主线程，
-// 直接调用会死锁，因此甩到 goroutine 执行。
+// 直接调用会死锁，因此甩到 goroutine 执行。复用 foreground 保证首次
+// 启动时与再次打开一样能绕过 Windows 前台锁。
 func (m *Manager) ShowWindow() {
 	if m.app == nil {
 		return
 	}
 	go func() {
 		if w, ok := m.app.Window.GetByName(windowName); ok && w != nil {
-			w.Show()
-			w.Focus()
+			m.foreground(w)
 		}
 	}()
 }
 
 // ShowStats 打开设置窗口并切换到统计标签页。
 //
-// 复用 Show 的窗口创建/显示逻辑，再切换到统计 tab。分两条路径：
-//   - 窗口已存在：直接发 blink:nav 事件，前端监听后切换 tab（无需重建窗口）。
-//     此时不写 nav——前端已挂载不会重新读取，写了只会残留并污染下次窗口
-//     重建后的首次加载。
-//   - 窗口不存在：写入 nav，前端在首次 mount 后通过 GetPendingNav 读取。
-//
-// 两条路径互补，覆盖两种情况。极端时序（窗口已创建但前端尚未挂载完成，
-// 事件丢失）下，之前写入的 nav 仍会被前端 mount 后取走，兜底有效。
+// 复用 Show 的窗口创建/显示逻辑，再切换到统计 tab。两条路径：
+//   - 始终写入 pending nav：前端首次挂载（或窗口刚创建、监听器尚未注册）
+//     后通过 GetPendingNav 读取，覆盖事件丢失的时序。
+//   - 窗口已存在时额外发 blink:nav 事件，前端已挂载时立即切 tab，并顺手
+//     消费/清空 pending nav，避免残留到下次窗口重建。
 //
 // 必须从 goroutine 调用：菜单回调运行在主线程，而窗口已存在时 Show 会走
 // Show/Focus（InvokeSync 回主线程）。
@@ -143,12 +148,10 @@ func (m *Manager) ShowStats() {
 	if m.app == nil {
 		return
 	}
+	nav.Set("stats")
 	if w, ok := m.app.Window.GetByName(windowName); ok && w != nil {
 		m.app.Event.Emit("blink:nav", "stats")
-		m.Show()
-		return
 	}
-	nav.Set("stats")
 	m.Show()
 }
 

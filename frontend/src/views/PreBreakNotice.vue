@@ -33,6 +33,9 @@ let seeded = false
 let paused = false
 let secTimer: number | undefined
 let off: (() => void) | undefined
+let disposed = false
+// 初始 GetState 在途时若已收到更新的 tick，丢弃较旧的 GetState。
+let stateVersion = 0
 
 // 用后端值重新锚定本地倒计时。首次（seeded=false）无条件对齐；
 // 之后仅在漂移 >= 2 秒时重新对齐，避免后端偶发跳秒（10→8）覆盖掉
@@ -64,17 +67,21 @@ function resync(sec: number, tot: number, isPaused?: boolean) {
 // 避免回调延迟累积漂移（与休息遮罩墙钟同思路）。
 // 暂停期间保持显示冻结值，不推进倒计时。
 function startLocalClock() {
+  if (disposed) return
   const tick = () => {
-    if (!paused) {
-      const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000))
-      remaining.value = left
+    secTimer = undefined
+    if (disposed) return
+    // 初始状态到达前（!seeded）不要用 endAt=0 把显示算成 0 秒；
+    // 暂停时保持后端冻结值，也不在本地推进。
+    if (seeded && !paused) {
+      remaining.value = Math.max(0, Math.ceil((endAt - Date.now()) / 1000))
     }
     secTimer = window.setTimeout(tick, 1000 - (Date.now() % 1000))
   }
   tick()
 }
 
-onMounted(async () => {
+onMounted(() => {
   // 本窗口是透明窗（window_options.go 的 noticeOptions 设 BackgroundTypeTransparent），
   // 但全局样式给 html/body 铺了 var(--bg-from)，会把透明窗染成暗色背景。
   // 这里把 html/body 拉回透明，只显示玻璃卡片本身，四周透出桌面。
@@ -82,19 +89,37 @@ onMounted(async () => {
   document.documentElement.style.background = 'transparent'
   document.body.style.background = 'transparent'
 
-  const st = await BreakService.GetState()
-  resync(st.remainingSec, st.totalSec, st.paused)
+  // 先挂监听，再拉初始状态，避免两者之间的 tick 丢失。
   off = Events.On('blink:tick', (ev: { data: State }) => {
+    stateVersion++
     resync(ev.data.remainingSec, ev.data.totalSec, ev.data.paused)
   })
+  const version = stateVersion
+  BreakService.GetState()
+    .then((st) => {
+      if (disposed || version !== stateVersion) return
+      resync(st.remainingSec, st.totalSec, st.paused)
+    })
+    .catch((err) => {
+      console.error('读取预提醒状态失败', err)
+    })
   startLocalClock()
 })
 onUnmounted(() => {
+  disposed = true
   off?.()
-  if (secTimer !== undefined) clearTimeout(secTimer)
+  off = undefined
+  if (secTimer !== undefined) {
+    clearTimeout(secTimer)
+    secTimer = undefined
+  }
 })
 
-function postpone() { BreakService.PostponeBreak() }
+function postpone() {
+  BreakService.PostponeBreak().catch((err) => {
+    console.error('推迟休息失败', err)
+  })
+}
 </script>
 
 <template>

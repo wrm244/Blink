@@ -3,8 +3,6 @@ package breakengine
 import (
 	"log"
 	"time"
-
-	"blink/internal/platform"
 )
 
 // ---- 时长计算 ----
@@ -91,7 +89,7 @@ func (e *Engine) startPreBreak() {
 	e.setPhase(PhasePreBreak, dur)
 	e.showNotice()
 	if e.settings.SoundEnabled {
-		platform.PlaySound(soundPreBreak)
+		e.playSoundEffect(soundPreBreak)
 	}
 	e.emit()
 }
@@ -121,20 +119,26 @@ func (e *Engine) startBreak() {
 // endBreak 结束当前休息，更新计数器并重新开始专注周期。
 func (e *Engine) endBreak() {
 	ended := e.phase
-	// 休息阶段结束：记录实际休息时长到统计。被跳过的休息仍记录
-	//（用户确实休息了一段时间），但休眠打断的休息不记录（见 detectSleepGap）。
-	if ended.IsBreak() && !e.phaseStart.IsZero() {
-		e.recordBreak(ended == PhaseLongBreak)
-	}
-	switch ended {
-	case PhaseLongBreak:
-		e.breaksDone = 0
-	case PhaseShortBreak:
-		e.breaksDone++
-	}
-	log.Printf("blink/breakengine: 休息结束：阶段=%s 已完成短休息=%d，重新开始专注", ended, e.breaksDone)
-	if e.settings.SoundEnabled {
-		platform.PlaySound(soundBreakEnd)
+	if ended.IsBreak() {
+		// 休息阶段结束：记录实际休息时长到统计。被跳过的休息仍记录
+		//（用户确实休息了一段时间），但休眠打断的休息不记录（见 detectSleepGap）。
+		if !e.phaseStart.IsZero() {
+			e.recordBreak(ended == PhaseLongBreak)
+		}
+		switch ended {
+		case PhaseLongBreak:
+			e.breaksDone = 0
+		case PhaseShortBreak:
+			e.breaksDone++
+		}
+		log.Printf("blink/breakengine: 休息结束：阶段=%s 已完成短休息=%d，重新开始专注", ended, e.breaksDone)
+		if e.settings.SoundEnabled {
+			e.playSoundEffect(soundBreakEnd)
+		}
+	} else if ended == PhasePreBreak {
+		// SkipBreak/PostponeBreak 取消的是休息前提醒，休息从未开始：
+		// 不计入休息统计/次数，也不播放"休息结束"提示音。
+		log.Printf("blink/breakengine: 取消休息前提醒，重新开始专注")
 	}
 	e.startFocus()
 }
@@ -178,13 +182,13 @@ func (e *Engine) recordBreak(isLong bool) {
 
 // tick 每秒推进状态机一次。调用者持有 e.mu。
 func (e *Engine) tick(now time.Time) {
-	// 工作时间表优先于暂停/空闲：即使处于暂停或空闲状态，到了下班时间
-	// 也必须退出计时（进入 PhaseInactive），否则第二天不会自动开始。
-	if e.applySchedule(now) {
-		e.lastTick = now
-		return
-	}
 	if e.paused {
+		// 工作时间表优先于暂停：即使处于暂停状态，到了下班时间也必须
+		// 退出计时（进入 PhaseInactive），否则第二天不会自动开始。
+		if e.applySchedule(now) {
+			e.lastTick = now
+			return
+		}
 		// 暂停时保持 lastTick 新鲜，这样长时间暂停不会在下次活动 tick 时
 		// 被误判为系统休眠（否则会重置专注周期并丢失用户的 Resume）。
 		// 仍然 emit：状态虽冻结（remaining 恒定），但依赖 tick 事件的
@@ -195,9 +199,19 @@ func (e *Engine) tick(now time.Time) {
 		return
 	}
 
-	// 检测系统休眠：两次 tick 之间的大间隔意味着机器被挂起了。
-	// 重置而不是触发一个在休眠期间已过期的休息。
-	if e.detectSleepGap(now) {
+	// 检测系统休眠必须先于工作时间表切换：若休眠期间跨过了下班时间，
+	// 先 applySchedule 会用含休眠时长的墙钟结算专注统计，把整夜睡眠
+	// 当成专注小时数。detectSleepGap 会先结算休眠前的专注并重置周期，
+	// 之后再由 applySchedule 决定是否因当前不在时段内进入 inactive。
+	if e.phase != PhaseInactive && e.detectSleepGap(now) {
+		e.applySchedule(now)
+		return
+	}
+
+	// 工作时间表优先于空闲/阶段推进：即使处于空闲状态，到了下班时间
+	// 也必须退出计时（进入 PhaseInactive），否则第二天不会自动开始。
+	if e.applySchedule(now) {
+		e.lastTick = now
 		return
 	}
 

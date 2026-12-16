@@ -2,6 +2,7 @@
 package tray
 
 import (
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -48,6 +49,13 @@ type Manager struct {
 	menuItemStats       *application.MenuItem
 	menuItemPreferences *application.MenuItem
 	menuItemQuit        *application.MenuItem
+
+	// statusMu 保护状态标签/提示文本的去重缓存。放在 Manager 上而不是
+	// 包级全局，避免多个托盘实例（测试或重建）共享缓存导致误跳过更新；
+	// Build 会清空缓存。
+	statusMu    sync.Mutex
+	lastLabel   string
+	lastTooltip string
 }
 
 // New 创建托盘管理器。Build 之前语言默认为 zh-CN。
@@ -74,22 +82,36 @@ func resolveMenuLanguage(lang string) string {
 	return "zh-CN"
 }
 
-// SetLanguage 为指定语言重建托盘菜单项标签。
+// SetLanguage 为指定语言重建托盘菜单项标签，并立即刷新状态文本
+// （托盘标签、tooltip、菜单首项）以匹配新语言。
 // 传入空串表示跟随系统，内部按系统语言解析。
 func (m *Manager) SetLanguage(lang string) {
-	m.lang.Store(resolveMenuLanguage(lang))
-	if m.menuItemTakeBreak == nil {
-		return
+	resolved := resolveMenuLanguage(lang)
+	// 先取引擎状态（engine.mu），再进入 statusMu：锁顺序始终是
+	// engine.mu -> statusMu，与任何其他路径一致，不会反向嵌套。
+	var st breakengine.State
+	hasState := m.engine != nil
+	if hasState {
+		st = m.engine.GetState()
 	}
-	m.menuItemTakeBreak.SetLabel(m.tr("takeBreak"))
-	m.menuItemSkip.SetLabel(m.tr("skip"))
-	m.menuItemPostpone.SetLabel(m.tr("postpone"))
-	m.menuItemPauseResume.SetLabel(m.tr("pauseResume"))
-	m.menuItemStart.SetLabel(m.tr("startFocus"))
-	m.menuItemReset.SetLabel(m.tr("reset"))
-	m.menuItemStats.SetLabel(m.tr("stats"))
-	m.menuItemPreferences.SetLabel(m.tr("preferences"))
-	m.menuItemQuit.SetLabel(m.tr("quit"))
+	m.lang.Store(resolved)
+	if m.menuItemTakeBreak != nil {
+		m.menuItemTakeBreak.SetLabel(m.tr("takeBreak"))
+		m.menuItemSkip.SetLabel(m.tr("skip"))
+		m.menuItemPostpone.SetLabel(m.tr("postpone"))
+		m.menuItemPauseResume.SetLabel(m.tr("pauseResume"))
+		m.menuItemStart.SetLabel(m.tr("startFocus"))
+		m.menuItemReset.SetLabel(m.tr("reset"))
+		m.menuItemStats.SetLabel(m.tr("stats"))
+		m.menuItemPreferences.SetLabel(m.tr("preferences"))
+		m.menuItemQuit.SetLabel(m.tr("quit"))
+	}
+	// 之前只更新菜单文案，状态标签/tooltip 仍停留在旧语言直到下一次
+	// tick 文本变化；暂停/空闲等状态可能整段不变，用户会把语言切换
+	// 看作"没生效"。这里用同一份状态快照立即重算一次（缓存按文本去重）。
+	if hasState {
+		m.applyStatus(st)
+	}
 }
 
 // Build 创建菜单栏状态项及其下拉菜单。
@@ -142,6 +164,9 @@ func (m *Manager) Build() {
 		}
 	})
 
+	m.statusMu.Lock()
+	m.lastLabel, m.lastTooltip = "", ""
+	m.statusMu.Unlock()
 	m.tray = m.app.SystemTray.New()
 	m.tray.SetLabel("Blink")
 	m.tray.SetTooltip("Blink")

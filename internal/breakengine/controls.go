@@ -21,7 +21,7 @@ func (e *Engine) GetState() State {
 func (e *Engine) GetSettings() config.Settings {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.settings
+	return e.settings.Clone()
 }
 
 // ApplySettings 更新运行中引擎的设置。专注时长变更会立即重置当前专注周期；
@@ -36,7 +36,7 @@ func (e *Engine) GetSettings() config.Settings {
 func (e *Engine) ApplySettings(s config.Settings) {
 	e.mu.Lock()
 	focusChanged := s.FocusDurationMin != e.settings.FocusDurationMin
-	e.settings = s
+	e.settings = s.Clone()
 	// 被关闭的开关对应的检测标志清零：若自动暂停的原因被全部关闭，
 	// 立即恢复计时；之后重新打开开关时，若条件仍活跃会以边沿形式
 	// 再次触发自动暂停。

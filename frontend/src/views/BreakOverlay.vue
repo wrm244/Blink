@@ -17,6 +17,16 @@ const phase = ref<string>('')
 const remaining = ref(0)
 const total = ref(0)
 let off: (() => void) | undefined
+let disposed = false
+// 状态版本：初始 GetState 在途时若已收到更新的 tick，丢弃较旧的 GetState，
+// 避免倒计时被过期快照回拨一秒。
+let stateVersion = 0
+
+function applyState(st: { phase: string; remainingSec: number; totalSec: number }) {
+  phase.value = st.phase
+  remaining.value = st.remainingSec
+  total.value = st.totalSec
+}
 
 // ---- 墙钟（当前日期+时间，精确到秒） ----
 // `now` 在每个整秒边界刷新，确保显示的秒数不跳动。
@@ -24,21 +34,26 @@ let off: (() => void) | undefined
 const now = ref(new Date())
 let clockTimer: ReturnType<typeof setTimeout> | undefined
 
-onMounted(async () => {
+onMounted(() => {
   // --- 休息屏幕内容（每日一句 + 壁纸） ---
   // 在状态绑定之前发起网络请求，让休息屏幕尽早填充内容
   enrichRestScreen()
 
-  // --- 倒计时 ---
-  const st = await BreakService.GetState()
-  phase.value = st.phase
-  remaining.value = st.remainingSec
-  total.value = st.totalSec
+  // --- 倒计时：先挂监听，再拉初始状态 ---
   off = Events.On('blink:tick', (ev: { data: { phase: string; remainingSec: number; totalSec: number } }) => {
-    phase.value = ev.data.phase
-    remaining.value = ev.data.remainingSec
-    total.value = ev.data.totalSec
+    stateVersion++
+    applyState(ev.data)
   })
+  const version = stateVersion
+  BreakService.GetState()
+    .then((st) => {
+      if (disposed || version !== stateVersion) return
+      applyState(st)
+    })
+    .catch((err) => {
+      // 状态读不到时保留 tick 事件填充；不产生 unhandled rejection。
+      console.error('读取休息状态失败', err)
+    })
 
   // --- 墙钟：对齐到秒边界 ---
   now.value = new Date()
@@ -46,8 +61,13 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  disposed = true
   off?.()
-  if (clockTimer !== undefined) clearTimeout(clockTimer)
+  off = undefined
+  if (clockTimer !== undefined) {
+    clearTimeout(clockTimer)
+    clockTimer = undefined
+  }
 })
 
 /**
@@ -57,8 +77,11 @@ onUnmounted(() => {
  * 延迟几毫秒而累积漂移。
  */
 function scheduleClockTick() {
+  if (disposed) return
   const msToNextSecond = 1000 - (Date.now() % 1000)
   clockTimer = setTimeout(() => {
+    clockTimer = undefined
+    if (disposed) return
     now.value = new Date()
     scheduleClockTick()
   }, msToNextSecond)
@@ -115,7 +138,11 @@ const isDate = computed(() => {
   return idx > 0 && idx < 12 && quote.value.length < 40
 })
 
-function skip() { BreakService.SkipBreak() }
+function skip() {
+  BreakService.SkipBreak().catch((err) => {
+    console.error('跳过休息失败', err)
+  })
+}
 </script>
 
 <template>

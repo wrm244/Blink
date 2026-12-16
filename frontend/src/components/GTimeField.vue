@@ -92,14 +92,26 @@ function bump(d: number) {
   set(base + d)
 }
 function startPress(d: number) {
+  stopPress()
   bump(d)
   pressTimer = window.setTimeout(() => {
     pressInterval = window.setInterval(() => bump(d), 70)
   }, 350)
 }
 function stopPress() {
-  clearTimeout(pressTimer)
-  clearInterval(pressInterval)
+  if (pressTimer !== undefined) {
+    clearTimeout(pressTimer)
+    pressTimer = undefined
+  }
+  if (pressInterval !== undefined) {
+    clearInterval(pressInterval)
+    pressInterval = undefined
+  }
+}
+// 键盘激活（Enter/Space）只产生 click 且 detail === 0；指针点击已由
+// pointerdown 的 startPress 处理，这里仅响应键盘触发的 click，避免双步进。
+function onStepClick(e: MouseEvent, d: number) {
+  if (e.detail === 0) bump(d)
 }
 onBeforeUnmount(stopPress)
 </script>
@@ -122,6 +134,7 @@ onBeforeUnmount(stopPress)
           @pointerup="stopPress"
           @pointerleave="stopPress"
           @pointercancel="stopPress"
+          @click="onStepClick($event, -step)"
         >
           <Minus class="size-3" />
         </button>
@@ -147,6 +160,7 @@ onBeforeUnmount(stopPress)
           @pointerup="stopPress"
           @pointerleave="stopPress"
           @pointercancel="stopPress"
+          @click="onStepClick($event, step)"
         >
           <Plus class="size-3" />
         </button>

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -20,25 +19,67 @@ type ScheduleRange struct {
 	End   string `json:"end"`
 }
 
-// canonicalClock 把用户可读的时间文本（"9:00"、"09:00" 等）规范化为
-// "HH:MM" 形式。无法解析或越界时返回 false。
-func canonicalClock(v string) (string, bool) {
+// parseClockFast 解析规范形式的 "HH:MM"（恰好 5 个 ASCII 数字）。
+// 命中时零分配；未命中返回 false，由调用方走宽松的慢路径。
+func parseClockFast(v string) (h, m int, ok bool) {
+	if len(v) != 5 || v[2] != ':' {
+		return 0, 0, false
+	}
+	for _, i := range [...]int{0, 1, 3, 4} {
+		if v[i] < '0' || v[i] > '9' {
+			return 0, 0, false
+		}
+	}
+	h = int(v[0]-'0')*10 + int(v[1]-'0')
+	m = int(v[3]-'0')*10 + int(v[4]-'0')
+	if h > 23 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
+}
+
+// parseClock 解析时间文本并返回小时与分钟。先走零分配快路径，
+// 再兼容 "9:5"、带空白等宽松输入。
+func parseClock(v string) (h, m int, ok bool) {
+	if h, m, ok = parseClockFast(v); ok {
+		return h, m, true
+	}
 	parts := strings.Split(strings.TrimSpace(v), ":")
 	if len(parts) != 2 {
-		return "", false
+		return 0, 0, false
 	}
 	h, err := strconv.Atoi(strings.TrimSpace(parts[0]))
 	if err != nil {
-		return "", false
+		return 0, 0, false
 	}
-	m, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	m, err = strconv.Atoi(strings.TrimSpace(parts[1]))
 	if err != nil {
-		return "", false
+		return 0, 0, false
 	}
 	if h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
+}
+
+// canonicalClock 把用户可读的时间文本（"9:00"、"09:00" 等）规范化为
+// "HH:MM" 形式。无法解析或越界时返回 false。
+func canonicalClock(v string) (string, bool) {
+	if _, _, ok := parseClockFast(v); ok {
+		// 输入已是规范形式，无需重新构造字符串。
+		return v, true
+	}
+	h, m, ok := parseClock(v)
+	if !ok {
 		return "", false
 	}
-	return fmt.Sprintf("%02d:%02d", h, m), true
+	var buf [5]byte
+	buf[0] = byte('0' + h/10)
+	buf[1] = byte('0' + h%10)
+	buf[2] = ':'
+	buf[3] = byte('0' + m/10)
+	buf[4] = byte('0' + m%10)
+	return string(buf[:]), true
 }
 
 // normalizeClock 规范化时间字段；空值或非法值回退到 fallback。
@@ -49,14 +90,12 @@ func normalizeClock(v, fallback string) string {
 	return fallback
 }
 
-// clockMinutes 把已规范化的 "HH:MM" 转为当天分钟数。
+// clockMinutes 把时间文本转为当天分钟数。
 func clockMinutes(v string) (int, bool) {
-	c, ok := canonicalClock(v)
+	h, m, ok := parseClock(v)
 	if !ok {
 		return 0, false
 	}
-	h, _ := strconv.Atoi(c[:2])
-	m, _ := strconv.Atoi(c[3:])
 	return h*60 + m, true
 }
 
@@ -99,16 +138,21 @@ func (s Settings) InSchedule(now time.Time) bool {
 	if !s.ScheduleEnabled {
 		return false
 	}
-	ranges := normalizeScheduleRanges(s.ScheduleRanges)
 	cur := now.Hour()*60 + now.Minute()
-	for _, r := range ranges {
+	if len(s.ScheduleRanges) == 0 {
+		return clockInRange(cur, 9*60, 18*60)
+	}
+	// 直接遍历原始配置：每秒 tick 都调用，避免为规范化复制切片。
+	// 非法字段按逐个字段回退默认开始/结束时间，与 normalizeScheduleRanges
+	// 的语义保持一致，因此不要求调用方先 Normalize。
+	for _, r := range s.ScheduleRanges {
 		start, ok := clockMinutes(r.Start)
 		if !ok {
-			continue
+			start = 9 * 60
 		}
 		end, ok := clockMinutes(r.End)
 		if !ok {
-			continue
+			end = 18 * 60
 		}
 		if clockInRange(cur, start, end) {
 			return true

@@ -154,6 +154,15 @@ func normalizeAccelerator(acc string) string {
 	return strings.Join(parts, "+")
 }
 
+// Clone 返回深拷贝，避免共享的 ScheduleRanges 切片在调用方与引擎之间
+// 被并发修改（GetSettings 返回给绑定层/前端、ApplySettings 接收外部拷贝）。
+func (s Settings) Clone() Settings {
+	if s.ScheduleRanges != nil {
+		s.ScheduleRanges = append([]ScheduleRange(nil), s.ScheduleRanges...)
+	}
+	return s
+}
+
 // Normalize 返回校验与补全后的设置副本：补齐零值/无效字段，把快捷键
 // 归一化为当前平台语法。幂等。SaveSettings 等入口用它保证落盘内容与
 // 应用于引擎/快捷键的运行态一致。
