@@ -17,7 +17,8 @@
 
   --text: #1c1f24;
   --text-muted: #5a6273;
-  --text-faint: #9aa2b1;
+  /* 小字号辅助文本也要满足 WCAG AA（浅色底 ~4.8:1）。 */
+  --text-faint: #646c7a;
 
   --glass-bg: rgba(255, 255, 255, 0.6);
   --glass-bg-strong: rgba(255, 255, 255, 0.78);
@@ -49,6 +50,8 @@
   --phase-long: #4f7563;
   --phase-prebreak: #b8924a;
   --phase-pause: #9aa2b1;
+  --success: #1a7f37;
+  --danger: #b42318;
 }
 
 .dark {
@@ -58,7 +61,8 @@
 
   --text: #e8e6e1;
   --text-muted: #a8a59f;
-  --text-faint: #6b7280;
+  /* 深色底上保持 >= 4.5:1，不再是发灰的不可读文本。 */
+  --text-faint: #8f97a3;
 
   --glass-bg: rgba(255, 255, 255, 0.045);
   --glass-bg-strong: rgba(255, 255, 255, 0.07);
@@ -87,6 +91,8 @@
   --phase-long: #5b8074;
   --phase-prebreak: #c9a461;
   --phase-pause: #6b7280;
+  --success: #3fb950;
+  --danger: #ff7b72;
 }
 
 @theme inline {
@@ -110,6 +116,13 @@
     user-select: none;
     -webkit-user-drag: none;
   }
+
+  /* 统一的键盘焦点指示：所有交互控件都能清楚看到当前焦点。 */
+  :where(button, a[href], input, select, textarea, [tabindex], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   /* 输入类元素需要正常选中 */
   input, textarea, [contenteditable="true"] {
     -webkit-user-select: text;
@@ -248,5 +261,15 @@
   50% {
     opacity: 0.55;
     transform: scale(0.85);
+  }
+}
+
+/* 尊重系统"减少动态效果"设置：停用装饰性动画与过渡。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

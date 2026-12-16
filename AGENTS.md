@@ -9,7 +9,7 @@ Blink (PocketMind) is a macOS menu-bar app enforcing the 20-20-20 eye-strain rul
 ## Build / Run
 
 ```bash
-pnpm install                            # frontend dependencies (run in repo root; pnpm only, lockfile: pnpm-lock.yaml)
+cd frontend && pnpm install             # frontend dependencies (pnpm only, lockfile: frontend/pnpm-lock.yaml)
 wails3 dev -config ./build/config.yml   # dev mode with hot-reload (Go + Vite, port 9245)
 wails3 build                            # production binary → bin/blink
 wails3 task package                     # .app bundle (ad-hoc signed)
@@ -21,7 +21,7 @@ wails3 task test                        # Go tests with -race (Taskfile)
 - The project-level `Taskfile.yml` delegates to per-platform Taskfiles under `build/`.
 - Vite dev server port: `9245` (set via `WAILS_VITE_PORT` env).
 - Go unit tests live under `internal/` (engine, stats, config, prefs, tray, service, nav): run `go test ./internal/...` (the `test` Taskfile task adds `-race`). CI must run the Go suite with `-race` — concurrent-engine bugs are only caught there. Don't claim coverage is exhaustive, but the Go suite must stay green.
-- Frontend validation is type-check only: `vue-tsc --noEmit` (no test/lint scripts in `frontend/package.json`).
+- Frontend validation: `cd frontend && pnpm exec vue-tsc --noEmit` for types, `pnpm run build` for the production bundle, and `pnpm run test:e2e` for the Playwright suite (E2E flows, axe accessibility checks, visual regression). CI installs Playwright Chromium and runs the suite; update visual baselines explicitly with `pnpm run test:e2e:update` only when a UI change is intentional.
 
 ## Architecture
 
@@ -88,6 +88,8 @@ A Vue 3 SPA that uses **hash-based view switching** — the Go side opens window
 **Component library:** A set of glassmorphism-styled primitives: `GlassPanel`, `GButton`, `GSlider`, `GToggle`, `GSegmented`, `GTimeField`.
 
 **Bindings:** `frontend/bindings/` is **generated** by Wails — do not hand-edit; regenerate after Go service changes. The service binding path mirrors the Go import path.
+
+**Frontend tests (`frontend/e2e/`):** Playwright tests run the Vite SPA in Chromium with a mocked Wails runtime (`e2e/wails.ts` intercepts `POST /wails/runtime`, maps generated binding method IDs to in-memory state, and dispatches `blink:tick` / `blink:nav` / `blink:close-request` events in-page). `platform.ts` reads `window._wails.environment.OS` at module load, so the mock sets it before `goto` to test both macOS and Windows flows. Specs cover onboarding (`onboarding.spec.ts`), stats/calendar/day details (`stats.spec.ts`), tray-driven navigation, pending nav, save/discard states, engine hero actions and the Windows close dialog (`tray-close.spec.ts`), plus screenshot baselines in `e2e/__screenshots__/` (`visual.spec.ts`). `e2e/axe.ts` runs axe-core (WCAG 2.0/2.1/2.2 A/AA) against each major screen and dialog. `playwright.config.ts` starts Vite on port 9246 with a fixed viewport, locale, dark color scheme and reduced motion; screenshots are keyed by project+platform (baselines are macOS Chromium). Do not hand-edit generated reports under `test-results/` or `playwright-report/` (gitignored).
 
 ## Key patterns
 

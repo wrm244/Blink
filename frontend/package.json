@@ -7,7 +7,9 @@
     "dev": "vite",
     "build:dev": "vue-tsc && vite build --minify false --mode development",
     "build": "vue-tsc && vite build --mode production",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test",
+    "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
     "@lucide/vue": "^1.91.0",
@@ -21,6 +23,8 @@
     "vue-i18n": "11.4.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.66.0",
     "@vitejs/plugin-vue": "6.0.8",
     "typescript": "5.9.3",
     "vite": "8.1.5",

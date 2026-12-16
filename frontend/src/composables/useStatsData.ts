@@ -13,6 +13,7 @@ export function useStatsData() {
   const month = ref(new Date().getMonth() + 1) // 1-12
   const dayMap = ref<DayMap>({})
   const loading = ref(false)
+  const loadError = ref(false)
   // loadMonth 是异步的；用户连续翻月时，较早的请求可能较晚返回。只允许
   // 最后一次请求提交数据，避免旧月份覆盖当前月份。
   let loadVersion = 0
@@ -23,6 +24,7 @@ export function useStatsData() {
   async function loadMonth(y: number, m: number) {
     const version = ++loadVersion
     loading.value = true
+    loadError.value = false
     try {
       const raw = await BreakService.GetMonthlyStats(y, m)
       if (version !== loadVersion) return
@@ -33,9 +35,12 @@ export function useStatsData() {
       }
       dayMap.value = out
     } catch (err) {
-      // 后端调用失败：保留已显示的数据，记录错误即可。
+      // 后端调用失败：保留已显示的数据，并暴露错误状态供界面重试。
       // 若不 catch，异常会穿透所有调用点成为 unhandled rejection。
-      if (version === loadVersion) console.error('加载统计数据失败', err)
+      if (version === loadVersion) {
+        console.error('加载统计数据失败', err)
+        loadError.value = true
+      }
     } finally {
       if (version === loadVersion) loading.value = false
     }
@@ -102,7 +107,7 @@ export function useStatsData() {
   const selectedStats = computed(() => dayMap.value[selectedDay.value] || null)
 
   return {
-    year, month, dayMap, loading, selectedDay,
+    year, month, dayMap, loading, loadError, selectedDay,
     monthSummary, selectedStats,
     reload, prevMonth, nextMonth, prevYear, nextYear, goToday,
   }

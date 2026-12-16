@@ -23,7 +23,7 @@ function openRepo() {
   <section v-show="true" class="panel-stack">
     <!-- 应用 -->
     <GlassPanel class="grp">
-      <div class="grp__title">{{ t('about.intro') }}</div>
+      <h2 class="grp__title">{{ t('about.intro') }}</h2>
       <div class="row">
         <div class="row__text">
           <div class="row__label">
@@ -37,7 +37,7 @@ function openRepo() {
 
     <!-- 20-20-20 规则 -->
     <GlassPanel class="grp">
-      <div class="grp__title">{{ t('about.rule') }}</div>
+      <h2 class="grp__title">{{ t('about.rule') }}</h2>
       <div class="row">
         <div class="row__text">
           <div class="row__desc">{{ t('about.ruleDesc') }}</div>
@@ -47,13 +47,13 @@ function openRepo() {
 
     <!-- 开源 -->
     <GlassPanel class="grp">
-      <div class="grp__title">{{ t('about.openSource') }}</div>
-      <button class="row row--link" @click="openRepo">
+      <h2 class="grp__title">{{ t('about.openSource') }}</h2>
+      <button type="button" class="row row--link" @click="openRepo">
         <div class="row__text">
           <div class="row__label">{{ t('about.repo') }}</div>
           <div class="row__desc">{{ t('about.repoDesc') }}</div>
         </div>
-        <span class="row__value">wrm244/Blink <ArrowUpRight class="size-3.5" /></span>
+        <span class="row__value">wrm244/Blink <ArrowUpRight class="size-3.5" aria-hidden="true" /></span>
       </button>
       <div class="row">
         <div class="row__text">
@@ -77,6 +77,7 @@ function openRepo() {
 /* 分组面板：标题缩进与时间页 .presets / .timing-list 一致（18px） */
 .grp { padding: 16px 0 4px; }
 .grp__title {
+  margin: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;

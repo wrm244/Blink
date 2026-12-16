@@ -12,7 +12,8 @@ import AboutTab from '@/components/SettingsTabs/AboutTab.vue'
 import { applyLocalePreference, setLocale, type Locale } from '@/i18n'
 import { applyTheme, type Theme } from '@/theme'
 import { Check, Clock, Coffee, Info, Keyboard, Languages, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, RotateCcw, Sparkles, Sun, Timer, TrendingUp } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { radioKeydown } from '@/lib/a11y'
 import { useI18n } from 'vue-i18n'
 import { Events } from '@wailsio/runtime'
 import { BreakService } from '@bindings/blink/internal/service'
@@ -23,11 +24,20 @@ import { useShortcutsConfig } from '@/composables/useShortcutsConfig'
 import type { Settings } from '@bindings/blink/internal/config/models'
 
 const { t, locale } = useI18n()
-const tab = ref('timing')
+const TAB_VALUES = ['timing', 'options', 'shortcuts', 'stats', 'about'] as const
+type TabId = (typeof TAB_VALUES)[number]
+const tab = ref<TabId>('timing')
 const collapsed = ref(false)
 
+function isTab(v: unknown): v is TabId {
+  return typeof v === 'string' && (TAB_VALUES as readonly string[]).includes(v)
+}
+function setTab(v: unknown) {
+  if (isTab(v)) tab.value = v
+}
+
 // 引擎状态与控制
-const { s, state, dirty, saved, ready, loaded, touch, save, discard, completeOnboarding, applyExternal } = useEngineState()
+const { s, state, dirty, saved, ready, loaded, loadFailed, saving, saveFailed, completing, onboardingFailed, touch, save, discard, completeOnboarding, applyExternal, retryLoad } = useEngineState()
 
 // ---- 关闭确认弹窗（Windows）----
 // Go 端拦下窗口关闭后发来 blink:close-request，由这里弹窗询问；
@@ -46,7 +56,8 @@ onMounted(() => {
   // 托盘菜单的"统计"项在窗口已存在时通过 blink:nav 事件请求切 tab
   // （窗口首次创建时走 GetPendingNav，见 tray.go showStats）。
   offNav = Events.On('blink:nav', (ev: { data: string }) => {
-    if (ev.data) tab.value = ev.data
+    // 只接受已知标签页，忽略后端/外部发来的未知值。
+    setTab(ev.data)
   })
 })
 onUnmounted(() => {
@@ -82,7 +93,7 @@ watch(ready, async (v) => {
     // 不出现（用户感知为“点了设置却没反应”）。
     try {
       const nav = await BreakService.GetPendingNav()
-      if (nav) tab.value = nav
+      setTab(nav)
     } catch (err) {
       console.error('读取待处理导航失败', err)
     } finally {
@@ -103,6 +114,36 @@ const { shortcutRows, conflictFor } = useShortcutsConfig(s, touch)
 // ---- 主题与语言切换 ----
 function changeLanguage(v: string) { setLocale(v as Locale); locale.value = v; s.language = v; touch() }
 function changeTheme(v: string) { s.theme = v; applyTheme(v as Theme); touch() }
+
+async function onSegKeydown(e: KeyboardEvent, values: readonly string[], current: string, apply: (v: string) => void) {
+  const next = radioKeydown(e, values, current)
+  if (next === null) return
+  apply(next)
+  await nextTick()
+  const group = (e.currentTarget as HTMLElement | null)?.closest('[role="radiogroup"]')
+  group?.querySelector<HTMLElement>(`[data-seg="${CSS.escape(next)}"]`)?.focus()
+}
+
+async function onNavKeydown(e: KeyboardEvent, idx: number) {
+  const values = navGeneral.value.map((i) => i.value)
+  const next = radioKeydown(e, values, tab.value)
+  if (next === null) return
+  setTab(next)
+  await nextTick()
+  document.getElementById(`tab-${next}`)?.focus()
+}
+
+async function startOnboarding() {
+  await completeOnboarding()
+}
+
+async function retrySettingsLoad() {
+  const ok = await retryLoad()
+  if (ok && loaded.value) {
+    applyTheme((s.theme || 'system') as Theme)
+    applyLocalePreference(s.language || '')
+  }
+}
 function discardChanges() {
   discard()
   // 没读到后端设置时 s 是空的，回退主题/语言只会把临时值固化成"用户选择"。
@@ -128,6 +169,8 @@ const langOptions = [
   { value: 'zh-CN', label: '中' },
   { value: 'en', label: 'EN' },
 ]
+const themeValues = ['system', 'light', 'dark'] as const
+const langValues = ['zh-CN', 'en'] as const
 function themeLabel(v: string) { return t('options.theme' + (v === 'system' ? 'System' : v === 'light' ? 'Light' : 'Dark')) }
 
 // 导航项
@@ -142,6 +185,7 @@ const navGeneral = computed(() => [
 // 保存栏仅在编辑相关标签页显示
 const editTabs = ['timing', 'options', 'shortcuts']
 const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.value))
+const collapseLabel = computed(() => collapsed.value ? t('nav.expand') : `${t('nav.collapse')} · ${t('nav.menu')}`)
 </script>
 
 <template>
@@ -152,24 +196,62 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
       <!-- 侧栏（左，可折叠） -->
       <aside class="drawer">
         <GlassPanel strong class="drawer__panel">
-          <button class="collapse-btn" @click="collapsed = !collapsed" :title="collapsed ? '' : t('nav.collapse')">
-            <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" class="size-4" />
-            <span v-if="!collapsed" class="collapse-btn__txt">{{ t('nav.menu') }}</span>
+          <button
+            type="button"
+            class="collapse-btn"
+            :aria-expanded="!collapsed"
+            aria-controls="drawer-nav"
+            :aria-label="collapseLabel"
+            :title="collapseLabel"
+            @click="collapsed = !collapsed"
+          >
+            <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" class="size-4" aria-hidden="true" />
+            <span v-if="!collapsed" class="collapse-btn__txt" aria-hidden="true">{{ t('nav.menu') }}</span>
           </button>
 
-          <nav v-if="collapsed" class="nav nav--rail">
-            <button v-for="item in navGeneral" :key="item.value" class="nav__item nav__item--rail" :class="{ 'nav__item--on': tab === item.value }" @click="tab = item.value" :title="item.label">
-              <component :is="item.icon" class="size-4" />
+          <nav v-if="collapsed" id="drawer-nav" class="nav nav--rail" role="tablist" aria-orientation="vertical" :aria-label="t('nav.sections')">
+            <button
+              v-for="(item, idx) in navGeneral"
+              :key="item.value"
+              type="button"
+              role="tab"
+              :id="`tab-${item.value}`"
+              :aria-selected="tab === item.value"
+              :aria-controls="onboarded ? `panel-${item.value}` : undefined"
+              :tabindex="tab === item.value ? 0 : -1"
+              class="nav__item nav__item--rail"
+              :class="{ 'nav__item--on': tab === item.value }"
+              :aria-label="item.label"
+              :title="item.label"
+              @click="setTab(item.value)"
+              @keydown="onNavKeydown($event, idx)"
+            >
+              <component :is="item.icon" class="size-4" aria-hidden="true" />
             </button>
           </nav>
 
           <template v-else>
-            <nav class="nav">
+            <nav id="drawer-nav" class="nav">
               <div class="nav__section">{{ t('nav.sectionGeneral') }}</div>
-              <button v-for="item in navGeneral" :key="item.value" class="nav__item" :class="{ 'nav__item--on': tab === item.value }" @click="tab = item.value">
-                <component :is="item.icon" class="size-4" />
-                <span>{{ item.label }}</span>
-              </button>
+              <div role="tablist" aria-orientation="vertical" :aria-label="t('nav.sections')">
+                <button
+                  v-for="(item, idx) in navGeneral"
+                  :key="item.value"
+                  type="button"
+                  role="tab"
+                  :id="`tab-${item.value}`"
+                  :aria-selected="tab === item.value"
+                  :aria-controls="onboarded ? `panel-${item.value}` : undefined"
+                  :tabindex="tab === item.value ? 0 : -1"
+                  class="nav__item"
+                  :class="{ 'nav__item--on': tab === item.value }"
+                  @click="setTab(item.value)"
+                  @keydown="onNavKeydown($event, idx)"
+                >
+                  <component :is="item.icon" class="size-4" aria-hidden="true" />
+                  <span>{{ item.label }}</span>
+                </button>
+              </div>
             </nav>
 
             <div v-if="onboarded" class="cycle">
@@ -185,11 +267,11 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
                 </div>
               </div>
               <div class="cycle__status">
-                <span class="cycle__dot" :class="{ 'cycle__dot--paused': isPaused }" :style="{ background: cycleRunning ? phaseColor : 'var(--phase-pause)' }" />
+                <span class="cycle__dot" :class="{ 'cycle__dot--paused': isPaused }" :style="{ background: cycleRunning ? phaseColor : 'var(--phase-pause)' }" aria-hidden="true" />
                 <span>{{ cycleStatusText }}</span>
               </div>
-              <button class="cycle__reset" @click="reset">
-                <RotateCcw class="size-3.5" />{{ t('actions.reset') }}
+              <button type="button" class="cycle__reset" @click="reset">
+                <RotateCcw class="size-3.5" aria-hidden="true" />{{ t('actions.reset') }}
               </button>
             </div>
 
@@ -197,17 +279,43 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
 
             <div class="quick">
               <div class="quick__row">
-                <span class="quick__label"><Sun class="size-3.5" />{{ t('options.theme') }}</span>
-                <div class="seg-row">
-                  <button v-for="o in themeOptions" :key="o.value" class="seg seg--icon" :class="{ 'seg--on': (s.theme || 'system') === o.value }" @click="changeTheme(o.value)" :title="themeLabel(o.value)">
-                    <component :is="o.icon" class="size-3.5" />
+                <span class="quick__label" aria-hidden="true"><Sun class="size-3.5" />{{ t('options.theme') }}</span>
+                <div class="seg-row" role="radiogroup" :aria-label="t('options.theme')">
+                  <button
+                    v-for="o in themeOptions"
+                    :key="o.value"
+                    type="button"
+                    role="radio"
+                    class="seg seg--icon"
+                    :class="{ 'seg--on': (s.theme || 'system') === o.value }"
+                    :aria-checked="(s.theme || 'system') === o.value"
+                    :aria-label="themeLabel(o.value)"
+                    :title="themeLabel(o.value)"
+                    :data-seg="o.value"
+                    :tabindex="(s.theme || 'system') === o.value ? 0 : -1"
+                    @click="changeTheme(o.value)"
+                    @keydown="onSegKeydown($event, themeValues, s.theme || 'system', changeTheme)"
+                  >
+                    <component :is="o.icon" class="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
               <div class="quick__row">
-                <span class="quick__label"><Languages class="size-3.5" />{{ t('onboarding.language') }}</span>
-                <div class="seg-row">
-                  <button v-for="o in langOptions" :key="o.value" class="seg" :class="{ 'seg--on': locale === o.value }" @click="changeLanguage(o.value)">{{ o.label }}</button>
+                <span class="quick__label" aria-hidden="true"><Languages class="size-3.5" />{{ t('onboarding.language') }}</span>
+                <div class="seg-row" role="radiogroup" :aria-label="t('onboarding.language')">
+                  <button
+                    v-for="o in langOptions"
+                    :key="o.value"
+                    type="button"
+                    role="radio"
+                    class="seg"
+                    :class="{ 'seg--on': locale === o.value }"
+                    :aria-checked="locale === o.value"
+                    :data-seg="o.value"
+                    :tabindex="locale === o.value ? 0 : -1"
+                    @click="changeLanguage(o.value)"
+                    @keydown="onSegKeydown($event, langValues, locale, changeLanguage)"
+                  >{{ o.label }}</button>
                 </div>
               </div>
             </div>
@@ -224,7 +332,7 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
               <div>
                 <h1 class="hero__title">{{ t('app.name') }}</h1>
                 <p class="hero__sub">
-                  <span class="hero__dot" :style="{ background: phaseColor }" />
+                  <span class="hero__dot" :style="{ background: phaseColor }" aria-hidden="true" />
                   <span class="hero__label">{{ heroTitle }}</span>
                 </p>
               </div>
@@ -234,7 +342,16 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
             </div>
           </div>
 
-          <div v-if="onboarded && state.phase && !isPaused" class="hero__progress">
+          <div
+            v-if="onboarded && state.phase && !isPaused"
+            class="hero__progress"
+            role="progressbar"
+            :aria-label="heroTitle"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-valuenow="Math.round(progress * 100)"
+            :aria-valuetext="heroTime"
+          >
             <div class="hero__progress-bar" :style="{ transform: `scaleX(${progress})`, background: phaseColor }" />
           </div>
 
@@ -242,14 +359,19 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
             <span class="hero__hint">{{ heroSub }}</span>
             <div v-if="onboarded" class="hero__actions">
               <GButton variant="glass" size="sm" @click="togglePause">
-                <component :is="isPaused ? Play : Pause" class="size-3.5" />
+                <component :is="isPaused ? Play : Pause" class="size-3.5" aria-hidden="true" />
                 {{ isPaused ? t('actions.resume') : t('actions.pause') }}
               </GButton>
               <GButton v-if="!isBreak" variant="primary" size="sm" @click="startBreak">
-                <Clock class="size-3.5" />
+                <Clock class="size-3.5" aria-hidden="true" />
                 {{ t('actions.breakNow') }}
               </GButton>
             </div>
+          </div>
+
+          <div v-if="loadFailed" class="alert" role="alert">
+            <span>{{ t('actions.loadFailed') }}</span>
+            <GButton variant="glass" size="sm" @click="retrySettingsLoad">{{ t('actions.retry') }}</GButton>
           </div>
 
           <!-- 引导（首次运行） -->
@@ -257,23 +379,61 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
             <div class="onboard__intro">{{ t('onboarding.intro') }}</div>
             <div class="onboard__row">
               <div class="onboard__field">
-                <span class="onboard__label"><Languages class="size-3.5" />{{ t('onboarding.language') }}</span>
-                <div class="seg-row">
-                  <button v-for="o in langOptions" :key="o.value" class="seg" :class="{ 'seg--on': locale === o.value }" @click="changeLanguage(o.value)">{{ o.label }}</button>
+                <span class="onboard__label" aria-hidden="true"><Languages class="size-3.5" />{{ t('onboarding.language') }}</span>
+                <div class="seg-row" role="radiogroup" :aria-label="t('onboarding.language')">
+                  <button
+                    v-for="o in langOptions"
+                    :key="o.value"
+                    type="button"
+                    role="radio"
+                    class="seg"
+                    :class="{ 'seg--on': locale === o.value }"
+                    :aria-checked="locale === o.value"
+                    :data-seg="o.value"
+                    :tabindex="locale === o.value ? 0 : -1"
+                    :disabled="completing"
+                    @click="changeLanguage(o.value)"
+                    @keydown="onSegKeydown($event, langValues, locale, changeLanguage)"
+                  >{{ o.label }}</button>
                 </div>
               </div>
               <div class="onboard__field">
-                <span class="onboard__label"><Sun class="size-3.5" />{{ t('options.theme') }}</span>
-                <div class="seg-row">
-                  <button v-for="o in themeOptions" :key="o.value" class="seg seg--icon" :class="{ 'seg--on': (s.theme || 'system') === o.value }" @click="changeTheme(o.value)" :title="themeLabel(o.value)">
-                    <component :is="o.icon" class="size-3.5" />
+                <span class="onboard__label" aria-hidden="true"><Sun class="size-3.5" />{{ t('options.theme') }}</span>
+                <div class="seg-row" role="radiogroup" :aria-label="t('options.theme')">
+                  <button
+                    v-for="o in themeOptions"
+                    :key="o.value"
+                    type="button"
+                    role="radio"
+                    class="seg seg--icon"
+                    :class="{ 'seg--on': (s.theme || 'system') === o.value }"
+                    :aria-checked="(s.theme || 'system') === o.value"
+                    :aria-label="themeLabel(o.value)"
+                    :title="themeLabel(o.value)"
+                    :data-seg="o.value"
+                    :tabindex="(s.theme || 'system') === o.value ? 0 : -1"
+                    :disabled="completing"
+                    @click="changeTheme(o.value)"
+                    @keydown="onSegKeydown($event, themeValues, s.theme || 'system', changeTheme)"
+                  >
+                    <component :is="o.icon" class="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
             </div>
-            <GButton variant="primary" size="lg" class="onboard__start" @click="completeOnboarding">
-              <Play class="size-4" />
-              {{ t('onboarding.startButton') }}
+            <div v-if="onboardingFailed" class="alert alert--error onboard__error" role="alert">
+              <span>{{ t('onboarding.error') }}</span>
+            </div>
+            <GButton
+              variant="primary"
+              size="lg"
+              class="onboard__start"
+              :disabled="completing || !loaded"
+              :aria-busy="completing"
+              @click="startOnboarding"
+            >
+              <Play class="size-4" aria-hidden="true" />
+              {{ completing ? t('onboarding.starting') : t('onboarding.startButton') }}
             </GButton>
           </div>
         </GlassPanel>
@@ -281,33 +441,43 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
         <!-- 可滚动面板内容 -->
         <div v-if="onboarded" class="panels-wrap">
           <div class="panels">
-            <TimingTab v-show="tab === 'timing'"
+            <TimingTab v-show="tab === 'timing'" id="panel-timing" role="tabpanel" aria-labelledby="tab-timing" tabindex="0"
               :preset-profiles="presetProfiles" :active-preset="activePreset"
               :timing-fields="timingFields" :s="s"
               @apply-preset="applyPreset" @set-num="(f, v) => setNum(f as keyof Settings, v)"
             />
-            <OptionsTab v-show="tab === 'options'" :s="s" @update="(k, v) => setBool(k as keyof Settings, v)" />
-            <ShortcutsTab v-show="tab === 'shortcuts'"
+            <OptionsTab v-show="tab === 'options'" id="panel-options" role="tabpanel" aria-labelledby="tab-options" tabindex="0" :s="s" @update="(k, v) => setBool(k as keyof Settings, v)" />
+            <ShortcutsTab v-show="tab === 'shortcuts'" id="panel-shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" tabindex="0"
               :shortcut-rows="shortcutRows" :conflict-for="conflictFor"
               @set-shortcut="(k, v) => { (s as any)[k] = v; touch() }"
             />
-            <StatsTab v-show="tab === 'stats'" :goal-min="s.dailyGoalMin ?? 0" />
-            <AboutTab v-show="tab === 'about'" />
+            <StatsTab v-show="tab === 'stats'" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" :goal-min="s.dailyGoalMin ?? 0" />
+            <AboutTab v-show="tab === 'about'" id="panel-about" role="tabpanel" aria-labelledby="tab-about" tabindex="0" />
           </div>
 
           <!-- 粘性保存栏 -->
           <transition name="pm-slide-up">
             <div v-if="showSaveBar" class="savebar" :class="{ 'savebar--dirty': dirty }">
-              <div class="savebar__left">
-                <span v-if="dirty" class="savebar__dot" />
-                <span v-else-if="saved" class="savebar__saved"><Check class="size-3.5" />{{ t('actions.saved') }}</span>
+              <div class="savebar__left" role="status" aria-live="polite">
+                <template v-if="saving">
+                  <span class="savebar__dot" aria-hidden="true" />
+                  <span>{{ t('actions.saving') }}</span>
+                </template>
+                <template v-else-if="saveFailed">
+                  <span class="savebar__error">{{ t('actions.saveFailed') }}</span>
+                </template>
+                <template v-else-if="dirty">
+                  <span class="savebar__dot" aria-hidden="true" />
+                  <span>{{ t('actions.unsaved') }}</span>
+                </template>
+                <span v-else-if="saved" class="savebar__saved"><Check class="size-3.5" aria-hidden="true" />{{ t('actions.saved') }}</span>
                 <span v-else class="savebar__idle">{{ t('actions.saved') }}</span>
               </div>
               <div class="savebar__right">
-                <GButton v-if="dirty" variant="ghost" size="sm" @click="discardChanges">{{ t('actions.discard') }}</GButton>
-                <GButton variant="primary" size="sm" :disabled="!dirty" @click="save">
-                  <Check class="size-3.5" />
-                  {{ t('actions.save') }}
+                <GButton v-if="dirty" variant="ghost" size="sm" :disabled="saving" @click="discardChanges">{{ t('actions.discard') }}</GButton>
+                <GButton variant="primary" size="sm" :disabled="!dirty || saving" :aria-busy="saving" @click="save">
+                  <Check class="size-3.5" aria-hidden="true" />
+                  {{ saving ? t('actions.saving') : t('actions.save') }}
                 </GButton>
               </div>
             </div>
@@ -395,6 +565,9 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
 .onboard__field { display: flex; flex-direction: column; gap: 8px; }
 .onboard__label { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .onboard__start { align-self: flex-end; min-width: 150px; }
+.alert { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; font-size: 12.5px; color: var(--text); background: var(--glass-bg); border: 1px solid var(--danger); border-radius: 10px; }
+.alert--error { border-color: var(--danger); color: var(--danger); }
+.onboard__error { margin-top: 0; }
 
 /* 面板区域 */
 .panels-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -411,8 +584,9 @@ const showSaveBar = computed(() => onboarded.value && editTabs.includes(tab.valu
 .savebar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-radius: 14px; background: var(--glass-bg-strong); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); transition: opacity 0.2s, transform 0.25s; }
 .savebar__left { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted); }
 .savebar__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); animation: pm-pulse 2.4s ease-in-out infinite; }
-.savebar__saved { color: var(--phase-break); display: flex; align-items: center; gap: 5px; }
+.savebar__saved { color: var(--success); display: flex; align-items: center; gap: 5px; }
 .savebar__idle { color: var(--text-faint); }
+.savebar__error { color: var(--danger); font-weight: 500; }
 .savebar__right { display: flex; gap: 8px; align-items: center; }
 
 @keyframes pm-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }

@@ -13,3 +13,6 @@ build/android/gen/
 .workbuddy/
 # Build artifacts at repo root (wails3 build / go build -o blink)
 /blink
+frontend/test-results/
+frontend/playwright-report/
+.openidea/

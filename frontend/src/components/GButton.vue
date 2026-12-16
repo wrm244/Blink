@@ -8,9 +8,11 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'md' | 'lg' | 'icon'
   class?: string
   disabled?: boolean
+  type?: 'button' | 'submit' | 'reset'
 }>(), {
   variant: 'glass',
   size: 'md',
+  type: 'button',
 })
 
 // 基础类名：所有按钮共用的布局、圆角、过渡和交互态样式
@@ -40,7 +42,7 @@ const classes = computed(() => cn(base, variants[props.variant], sizes[props.siz
 </script>
 
 <template>
-  <button :class="classes" :disabled="disabled">
+  <button :type="type" :class="classes" :disabled="disabled">
     <slot />
   </button>
 </template>

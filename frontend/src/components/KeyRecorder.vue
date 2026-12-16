@@ -5,6 +5,7 @@
 // Windows/Linux 用 Ctrl/Alt（与 Wails accelerator.String() 的平台分支一致）。
 import { Eraser, Keyboard } from '@lucide/vue'
 import { computed, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { MOD_NAMES, modifierTokensFrom } from '@/lib/platform'
 
 const props = withDefaults(defineProps<{
@@ -14,6 +15,8 @@ const props = withDefaults(defineProps<{
   clearTitle?: string
   disabled?: boolean
   conflict?: boolean
+  /** 该快捷键对应的动作名，用于生成录制/清除按钮的可访问名称。 */
+  label?: string
 }>(), {
   placeholder: '-',
   prompt: '…',
@@ -23,6 +26,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emits = defineEmits<{ 'update:modelValue': [v: string] }>()
+const { t } = useI18n()
 
 const recording = ref(false)
 
@@ -71,7 +75,7 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Delete') e.stopImmediatePropagation()
 
   if (e.key === 'Escape') {
-    recording.value = false
+    stop()
     return
   }
   const mods = modsFrom(e)
@@ -81,12 +85,13 @@ function onKeydown(e: KeyboardEvent) {
   // 按 Wails 序列化顺序排列修饰键
   const ordered = MOD_NAMES.filter(m => mods.includes(m))
   emits('update:modelValue', [...ordered, key].join('+'))
-  recording.value = false
+  stop()
 }
 
 /** 开始录制 */
 function start() {
   if (props.disabled) return
+  window.removeEventListener('keydown', onKeydown, true)
   recording.value = true
   window.addEventListener('keydown', onKeydown, true)
 }
@@ -96,31 +101,60 @@ function stop() {
   window.removeEventListener('keydown', onKeydown, true)
 }
 
+function toggle() {
+  if (props.disabled) return
+  if (recording.value) stop()
+  else start()
+}
+
+function clear() {
+  stop()
+  emits('update:modelValue', '')
+}
+
 // 显示值：有值则显示值，否则显示占位符
 const display = computed(() => (props.modelValue && props.modelValue.length ? props.modelValue : props.placeholder))
 
+const recordLabel = computed(() => {
+  if (recording.value) return props.prompt
+  if (props.label) return t('shortcuts.recordLabel', { action: props.label })
+  return props.modelValue || props.placeholder
+})
+
 onUnmounted(() => {
-  // 无条件清理：录制结束（录到有效键或 Escape）后 recording 已为 false，
-  // 但 window 监听器仍在挂着（只靠 guard 空转）。此时若组件卸载，
-  // 旧的实现会跳过清理，监听器连同组件闭包一起泄漏。
-  // removeEventListener 对未注册的监听器是幂等的，无需条件判断。
+  // 无条件清理：录制结束后 window 监听器可能仍在挂着（旧实现只靠 guard
+  // 空转），组件卸载时 removeEventListener 幂等且能避免闭包泄漏。
   stop()
 })
 </script>
 
 <template>
-  <div class="kr" :class="{ 'kr--recording': recording, 'kr--conflict': conflict }" @click="recording ? stop() : start()">
-    <Keyboard class="kr__icon size-3.5" />
-    <span v-if="recording" class="kr__prompt">{{ prompt }}</span>
-    <span v-else class="kr__keys">{{ display }}</span>
+  <div
+    class="kr"
+    :class="{ 'kr--recording': recording, 'kr--conflict': conflict, 'kr--disabled': disabled }"
+  >
+    <button
+      type="button"
+      class="kr__record"
+      :disabled="disabled"
+      :aria-label="recordLabel"
+      :aria-pressed="recording"
+      @click="toggle"
+    >
+      <Keyboard class="kr__icon size-3.5" aria-hidden="true" />
+      <span v-if="recording" class="kr__prompt" aria-hidden="true">{{ prompt }}</span>
+      <span v-else class="kr__keys">{{ display }}</span>
+    </button>
     <button
       v-if="modelValue && !recording"
+      type="button"
       class="kr__clear"
       :disabled="disabled"
       :title="clearTitle"
-      @click.stop="emits('update:modelValue', '')"
+      :aria-label="clearTitle"
+      @click="clear"
     >
-      <Eraser class="size-3" />
+      <Eraser class="size-3" aria-hidden="true" />
     </button>
   </div>
 </template>
@@ -130,16 +164,15 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 2px;
   min-width: 150px;
-  padding: 8px 10px;
+  padding: 2px;
   font-size: 13px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   color: var(--text);
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
-  cursor: pointer;
   user-select: none;
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
@@ -151,6 +184,26 @@ onUnmounted(() => {
 }
 .kr--conflict { border-color: var(--phase-prebreak); }
 .kr--recording.kr--conflict { border-color: var(--phase-prebreak); }
+.kr--disabled { opacity: 0.55; cursor: not-allowed; }
+.kr--disabled:hover { border-color: var(--glass-border); }
+.kr__record {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.kr__record:hover { background: var(--accent-soft); }
+.kr__record:disabled { cursor: not-allowed; }
+.kr--recording .kr__record:hover { background: transparent; }
 .kr__icon { color: var(--text-faint); flex-shrink: 0; }
 .kr--recording .kr__icon { color: var(--accent); }
 .kr__keys { letter-spacing: 0.01em; white-space: nowrap; }
@@ -159,7 +212,7 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
   margin-left: auto;
-  padding: 3px;
+  padding: 5px;
   border: none;
   border-radius: 6px;
   background: transparent;

@@ -33,58 +33,59 @@ const closeOptions = computed(() => [
   <section v-show="true" class="panel-stack">
     <!-- 通用 -->
     <GlassPanel class="grp">
-      <div class="grp__title">{{ t('options.groupGeneral') }}</div>
+      <h2 class="grp__title">{{ t('options.groupGeneral') }}</h2>
       <div class="row">
         <div class="row__text">
           <div class="row__label">{{ t('options.autoStart') }}</div>
           <div class="row__desc">{{ t('options.autoStartDesc') }}</div>
         </div>
-        <GToggle :model-value="s.autoStart" @update:model-value="(v: boolean) => emit('update', 'autoStart', v)" />
+        <GToggle :label="t('options.autoStart')" :model-value="s.autoStart" @update:model-value="(v: boolean) => emit('update', 'autoStart', v)" />
       </div>
       <div class="row">
         <div class="row__text">
           <div class="row__label">{{ t('options.launchAtLogin') }}</div>
           <div class="row__desc">{{ t('options.launchAtLoginDesc') }}</div>
         </div>
-        <GToggle :model-value="s.launchAtLogin" @update:model-value="(v: boolean) => emit('update', 'launchAtLogin', v)" />
+        <GToggle :label="t('options.launchAtLogin')" :model-value="s.launchAtLogin" @update:model-value="(v: boolean) => emit('update', 'launchAtLogin', v)" />
       </div>
       <div class="row">
         <div class="row__text">
           <div class="row__label">{{ t('options.sound') }}</div>
           <div class="row__desc">{{ t('options.soundDesc') }}</div>
         </div>
-        <GToggle :model-value="s.soundEnabled" @update:model-value="(v: boolean) => emit('update', 'soundEnabled', v)" />
+        <GToggle :label="t('options.sound')" :model-value="s.soundEnabled" @update:model-value="(v: boolean) => emit('update', 'soundEnabled', v)" />
       </div>
     </GlassPanel>
 
     <!-- 自动暂停 -->
     <GlassPanel class="grp">
-      <div class="grp__title">{{ t('options.groupAutoPause') }}</div>
+      <h2 class="grp__title">{{ t('options.groupAutoPause') }}</h2>
       <div class="row">
         <div class="row__text">
           <div class="row__label">{{ t('options.pauseOnMeeting') }}</div>
           <div class="row__desc">{{ t('options.pauseOnMeetingDesc') }}</div>
         </div>
-        <GToggle :model-value="s.pauseOnMeeting" @update:model-value="(v: boolean) => emit('update', 'pauseOnMeeting', v)" />
+        <GToggle :label="t('options.pauseOnMeeting')" :model-value="s.pauseOnMeeting" @update:model-value="(v: boolean) => emit('update', 'pauseOnMeeting', v)" />
       </div>
       <div class="row">
         <div class="row__text">
           <div class="row__label">{{ t('options.pauseOnMedia') }}</div>
           <div class="row__desc">{{ t('options.pauseOnMediaDesc') }}</div>
         </div>
-        <GToggle :model-value="s.pauseOnMedia" @update:model-value="(v: boolean) => emit('update', 'pauseOnMedia', v)" />
+        <GToggle :label="t('options.pauseOnMedia')" :model-value="s.pauseOnMedia" @update:model-value="(v: boolean) => emit('update', 'pauseOnMedia', v)" />
       </div>
     </GlassPanel>
 
     <!-- 窗口（仅 Windows） -->
     <GlassPanel v-if="showCloseAction" class="grp">
-      <div class="grp__title">{{ t('options.groupWindow') }}</div>
+      <h2 class="grp__title">{{ t('options.groupWindow') }}</h2>
       <div class="row row--wrap">
         <div class="row__text">
           <div class="row__label">{{ t('options.closeTitle') }}</div>
           <div class="row__desc">{{ t('options.closeDesc') }}</div>
         </div>
         <GSegmented
+          :aria-label="t('options.closeTitle')"
           :options="closeOptions"
           :model-value="s.closeAction || 'ask'"
           @update:model-value="(v: string) => emit('update', 'closeAction', v)"
@@ -104,6 +105,7 @@ const closeOptions = computed(() => [
 /* 分组面板与标题：与 TimingTab / AboutTab 完全一致 */
 .grp { padding: 16px 0 4px; }
 .grp__title {
+  margin: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;

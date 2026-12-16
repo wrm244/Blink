@@ -8,6 +8,8 @@ const props = defineProps<{
   modelValue?: boolean
   class?: string
   disabled?: boolean
+  /** 开关的可访问名称；调用方应传入行标题。 */
+  label?: string
 }>()
 const emits = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
@@ -21,6 +23,7 @@ const checked = computed({
   <SwitchRoot
     v-model="checked"
     :disabled="disabled"
+    :aria-label="label"
     :class="
       cn(
         'relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-[var(--glass-border)] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60',

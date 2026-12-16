@@ -21,13 +21,14 @@ const emit = defineEmits<{
 <template>
   <section v-show="true" class="panel-stack">
     <GlassPanel class="grp">
-      <div class="grp__title">{{ t('shortcuts.title') }}</div>
+      <h2 class="grp__title">{{ t('shortcuts.title') }}</h2>
       <div v-for="row in shortcutRows" :key="row.key" class="row">
         <div class="row__text">
           <div class="row__label">{{ row.label }}</div>
-          <div v-if="conflictFor(row.key)" class="row__conflict">{{ t('shortcuts.conflict', { action: conflictFor(row.key) }) }}</div>
+          <div v-if="conflictFor(row.key)" class="row__conflict" role="alert">{{ t('shortcuts.conflict', { action: conflictFor(row.key) }) }}</div>
         </div>
         <KeyRecorder
+          :label="row.label"
           :model-value="row.value"
           :placeholder="row.placeholder"
           :prompt="t('shortcuts.prompt')"
@@ -51,6 +52,7 @@ const emit = defineEmits<{
 /* 分组面板与标题：与其他标签页完全一致 */
 .grp { padding: 16px 0 4px; }
 .grp__title {
+  margin: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -68,7 +70,7 @@ const emit = defineEmits<{
 .row + .row { border-top: 1px solid var(--glass-border); }
 .row__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row__label { font-size: 13.5px; font-weight: 600; color: var(--text); }
-.row__conflict { font-size: 11.5px; color: var(--phase-prebreak); }
+.row__conflict { font-size: 11.5px; color: var(--danger); }
 /* 脚注提示：分隔线下的弱化说明 */
 .grp__foot {
   font-size: 11.5px;

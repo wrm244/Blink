@@ -1,7 +1,7 @@
 name: CI
 
 # Validates every push to master (and PRs targeting master):
-#   1. installs frontend deps and runs the type-checked production build
+#   1. installs frontend deps, runs the type-checked production build and frontend E2E/visual tests
 #   2. vets and races-tests all internal Go packages
 #   3. builds the macOS binary (CGO) and cross-compiles for Windows
 on:
@@ -54,6 +54,24 @@ jobs:
       - name: Type-check and build frontend
         working-directory: frontend
         run: pnpm run build
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: pnpm exec playwright install chromium
+
+      - name: Frontend E2E, accessibility and visual regression tests
+        working-directory: frontend
+        run: pnpm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
 
       - name: Go vet
         run: go vet ./...

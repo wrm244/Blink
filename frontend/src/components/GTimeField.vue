@@ -4,7 +4,8 @@
 // +/- 按钮支持长按连发；显示统一为单一格式化文本
 // （displayValue 输出如 "20 分" / "5 分"），避免数字与单位样式割裂。
 import { Minus, Plus } from '@lucide/vue'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(defineProps<{
   label: string
@@ -27,6 +28,9 @@ const props = withDefaults(defineProps<{
 })
 
 const emits = defineEmits<{ 'update:modelValue': [v: number] }>()
+const { t } = useI18n()
+const fieldId = useId()
+const descId = `${fieldId}-desc`
 
 /** 设置值（限制在 min/max 范围内） */
 function set(v: number) {
@@ -103,16 +107,17 @@ onBeforeUnmount(stopPress)
 <template>
   <div class="gtf">
     <div class="gtf__text">
-      <div class="gtf__label">{{ label }}</div>
-      <div v-if="desc" class="gtf__desc">{{ desc }}</div>
+      <label class="gtf__label" :for="fieldId">{{ label }}</label>
+      <div v-if="desc" :id="descId" class="gtf__desc">{{ desc }}</div>
     </div>
 
     <div class="gtf__side">
       <div class="gtf__stepper">
         <button
+          type="button"
           class="gtf__btn"
           :disabled="modelValue <= min"
-          aria-label="−"
+          :aria-label="t('timing.decrease', { label })"
           @pointerdown.prevent="startPress(-step)"
           @pointerup="stopPress"
           @pointerleave="stopPress"
@@ -121,9 +126,11 @@ onBeforeUnmount(stopPress)
           <Minus class="size-3" />
         </button>
         <input
+          :id="fieldId"
           ref="inputEl"
           class="gtf__input tabular-nums"
           :value="shown"
+          :aria-describedby="desc ? descId : undefined"
           inputmode="numeric"
           spellcheck="false"
           @focus="onFocus"
@@ -132,9 +139,10 @@ onBeforeUnmount(stopPress)
           @keydown="onKeydown"
         >
         <button
+          type="button"
           class="gtf__btn"
           :disabled="modelValue >= max"
-          aria-label="+"
+          :aria-label="t('timing.increase', { label })"
           @pointerdown.prevent="startPress(step)"
           @pointerup="stopPress"
           @pointerleave="stopPress"
@@ -148,8 +156,10 @@ onBeforeUnmount(stopPress)
         <button
           v-for="p in presets"
           :key="p"
+          type="button"
           class="gtf__chip"
           :class="{ 'gtf__chip--on': modelValue === p }"
+          :aria-pressed="modelValue === p"
           @click="set(p)"
         >{{ chipLabel(p) }}</button>
       </div>

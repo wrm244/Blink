@@ -18,6 +18,12 @@ export function useEngineState() {
   // loaded: 设置是否真的从后端读到过。读失败时不允许保存——
   // 那会把空对象写回后端，抹掉用户的全部配置。
   const loaded = ref(false)
+  // 加载/保存/引导流程的进行中与失败状态，用于界面给出可操作的反馈。
+  const loadFailed = ref(false)
+  const saving = ref(false)
+  const saveFailed = ref(false)
+  const completing = ref(false)
+  const onboardingFailed = ref(false)
   let off: (() => void) | undefined
 
   // 上次保存的设置快照，用于 Discard 恢复。
@@ -47,11 +53,27 @@ export function useEngineState() {
         savedSnapshot = { ...s }
       }
       loaded.value = true
+      loadFailed.value = false
       return true
     } catch (err) {
       console.error('读取设置失败', err)
+      if (!fillMissingOnly) loadFailed.value = true
       return false
     }
+  }
+
+  /** 重新尝试读取设置（加载失败后的重试入口）。 */
+  async function retryLoad(): Promise<boolean> {
+    loadFailed.value = false
+    const ok = await loadSettings()
+    if (ok) {
+      try {
+        state.value = await BreakService.GetState()
+      } catch (err) {
+        console.error('读取引擎状态失败', err)
+      }
+    }
+    return ok
   }
 
   onMounted(async () => {
@@ -63,6 +85,7 @@ export function useEngineState() {
     if (!(await loadSettings())) {
       // 只重试一次：多半是后端 Service 尚未绑定完成的瞬时失败。
       await new Promise((r) => setTimeout(r, 400))
+      loadFailed.value = false
       await loadSettings()
     }
     try {
@@ -81,17 +104,26 @@ export function useEngineState() {
 
   /** 保存设置到后端。返回是否成功。 */
   async function save(): Promise<boolean> {
+    if (saving.value) return false
+    saveFailed.value = false
     // 设置从未成功读到过时拒绝保存：此时 s 只是空对象，写回后端会把
     // 用户的真实配置抹成零值。先补一次读取（只补缺失字段，保住用户
     // 已做的编辑），后续重试才有意义。
-    if (!loaded.value && !(await loadSettings(true))) return false
+    if (!loaded.value && !(await loadSettings(true))) {
+      saveFailed.value = true
+      return false
+    }
+    saving.value = true
     const v = editVersion
     try {
       await BreakService.SaveSettings({ ...s })
     } catch (err) {
       // 保存失败：保持 dirty，让用户看到"未保存"状态后重试。
       console.error('保存设置失败', err)
+      saveFailed.value = true
       return false
+    } finally {
+      saving.value = false
     }
     // 保存期间用户又改了别的字段：不要吞掉新编辑，保持 dirty。
     if (v !== editVersion) return true
@@ -123,32 +155,40 @@ export function useEngineState() {
     saved.value = false
   }
 
-  /** 完成引导流程 */
-  async function completeOnboarding() {
-    const prevOnboarded = s.onboarded
-    s.onboarded = true
+  /** 完成引导流程。返回是否成功；失败时保持引导界面并允许重试。 */
+  async function completeOnboarding(): Promise<boolean> {
+    if (completing.value) return false
+    completing.value = true
+    onboardingFailed.value = false
     try {
-      await BreakService.SaveSettings({ ...s })
-    } catch (err) {
-      // 保存失败：回滚本地引导标记并保持未完成状态，用户可重试。
-      s.onboarded = prevOnboarded
-      console.error('保存引导设置失败', err)
-      return
+      // 设置尚未成功读取时不能提交（会覆盖真实配置）。先补读缺失字段。
+      if (!loaded.value && !(await loadSettings(true))) {
+        onboardingFailed.value = true
+        return false
+      }
+      // 先用带 onboarded=true 的副本落盘，但本地 s.onboarded 等两步都成功
+      // 后才切换，避免 SaveSettings 失败时界面提前消失。
+      const payload = { ...s, onboarded: true }
+      try {
+        await BreakService.SaveSettings(payload)
+        await BreakService.CompleteOnboarding()
+      } catch (err) {
+        console.error('完成引导失败', err)
+        onboardingFailed.value = true
+        return false
+      }
+      s.onboarded = true
+      savedSnapshot = { ...s }
+      dirty.value = false
+      return true
+    } finally {
+      completing.value = false
     }
-    try {
-      await BreakService.CompleteOnboarding()
-    } catch (err) {
-      // 后端已完成保存但启动引擎失败：保留 onboarded 以便重试，
-      // 不把整次引导视为成功（不更新快照、不清 dirty）。
-      console.error('完成引导失败', err)
-      return
-    }
-    savedSnapshot = { ...s }
-    dirty.value = false
   }
 
   return {
     s, state, dirty, saved, ready, loaded,
-    touch, save, discard, completeOnboarding, applyExternal,
+    loadFailed, saving, saveFailed, completing, onboardingFailed,
+    touch, save, discard, completeOnboarding, applyExternal, retryLoad,
   }
 }

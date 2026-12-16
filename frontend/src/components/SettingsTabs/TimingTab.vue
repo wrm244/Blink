@@ -24,26 +24,28 @@ const emit = defineEmits<{
     <!-- 预设方案 -->
     <GlassPanel class="presets">
       <div class="presets__head">
-        <div class="presets__title">{{ $t('timing.presets') }}</div>
+        <h2 class="presets__title">{{ $t('timing.presets') }}</h2>
       </div>
       <div class="presets__grid">
         <button
           v-for="p in presetProfiles"
           :key="p.id"
+          type="button"
           class="preset"
           :class="{ 'preset--on': activePreset === p.id, 'preset--custom': p.id === 'custom' }"
+          :aria-pressed="activePreset === p.id"
           @click="emit('apply-preset', p)"
         >
           <div class="preset__name">{{ p.name }}</div>
           <div v-if="p.desc" class="preset__desc">{{ p.desc }}</div>
-          <Check v-if="activePreset === p.id" class="preset__check size-3.5" />
+          <Check v-if="activePreset === p.id" class="preset__check size-3.5" aria-hidden="true" />
         </button>
       </div>
     </GlassPanel>
 
     <!-- 计时参数列表（分组列表 + 行内下拉选择） -->
     <GlassPanel class="timing-list">
-      <div class="timing-list__title">{{ $t('timing.parameters') }}</div>
+      <h2 class="timing-list__title">{{ $t('timing.parameters') }}</h2>
       <GTimeField
         v-for="f in timingFields"
         :key="f.key"
@@ -75,6 +77,7 @@ const emit = defineEmits<{
 .presets { padding: 16px 18px; }
 .presets__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .presets__title {
+  margin: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -123,6 +126,7 @@ const emit = defineEmits<{
 }
 /* 与 .presets 的标题对齐：面板水平 padding 18px，标题下方间距 12px */
 .timing-list__title {
+  margin: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
