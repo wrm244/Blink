@@ -1,179 +1,209 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="160" alt="Blink Logo" />
+  <img src="docs/images/logo.png" width="112" alt="Blink 标志" />
 </p>
 
 <h1 align="center">Blink</h1>
+
 <p align="center">
-  <strong>Mac 智能护眼休息提醒 · 让 20-20-20 规则成为习惯</strong>
+  <strong>常驻菜单栏的 20-20-20 护眼提醒工具</strong><br />
+  每 20 分钟专注，望向 20 英尺（约 6 米）外的远处 20 秒。
 </p>
 
 <p align="center">
-  <a href="./README.en.md">English</a> · 简体中文
+  简体中文 · <a href="./README.en.md">English</a> · <a href="https://wrm244.github.io/Blink/">项目主页</a>
 </p>
-
----
 
 <p align="center">
-  <img src="docs/images/设置界面.png" width="720" alt="Blink 设置界面" />
+  <img src="docs/images/settings-zh.webp" width="760" alt="Blink 时间设置界面（深色主题）" />
 </p>
 
-## ✨ 为什么需要 Blink？
+Blink 是一款面向 macOS 与 Windows 的桌面应用。它不打扰你工作，只在合适的时候提前提醒、进入休息，并记录每天的专注与休息节奏。界面与提示均使用本地数据，不依赖在线账户。
 
-长时间盯着屏幕，眼睛的睫状肌持续收缩，是视疲劳、干眼、视力下降的主要诱因之一。眼科医生推荐的 **[20-20-20 规则](https://www.aoa.org/healthy-eyes/caring-for-your-eyes/protecting-your-eyes/20-20-20-rule)** 非常简单：
-
-> **每用屏 20 分钟 → 看 20 英尺（约 6 米）外 → 坚持 20 秒**
-
-道理谁都懂，但**没人能坚持记住**。
-
-Blink 把这件事变成自动化的——它住在你的菜单栏里，默默计时，到点就温柔地提醒你抬起头。你只需要跟着做，其他交给它。
-
-## 🎯 核心亮点
+## 功能
 
 | 功能 | 说明 |
 | --- | --- |
-| 🧭 **首次引导** | 启动后进入引导界面，完成配置才正式开始——不会一装上就弹窗吓到你 |
-| ⏱️ **菜单栏实时倒计时** | 图标旁显示距下次休息还剩多久，心里有数 |
-| 🔄 **专注 → 预警 → 休息** 循环 | 频繁短休息 + 偶尔长休息，节奏自然不割裂 |
-| 🖥️ **全屏覆盖层** | 覆盖所有显示器（多屏感知），大号倒计时 + 提示音，想忽略都难 |
-| 🔔 **休息前预警** | 屏幕变暗前先弹通知，给你时间收尾手头的活 |
-| 😴 **空闲感知** | 人离开就暂停，回来继续；系统休眠后自动恢复 |
-| ⌨️ **全局快捷键** | 开始 / 跳过 / 推迟 / 设置，手不离键盘 |
-| 🎨 **完全可配置** | 时长、频率、快捷键、外观、语言，一切可调 |
-| 🌐 **中英双语** | 默认跟随系统语言，随时切换 |
+| 首次引导 | 首次启动先完成语言、外观与基础设置，点击「开始专注」后才开始计时 |
+| 专注循环 | 专注、提前提醒、短休息、长休息依次推进；默认 20 分钟专注、20 秒短休息，每 4 次短休息后进入 5 分钟长休息 |
+| 计时预设 | 内置 20-20-20、番茄法（25/5）、52/17 与自定义方案，所有时长均可单独调整 |
+| 休息前提醒 | 进入休息前显示倒计时卡片，可推迟本次休息或等待自动进入 |
+| 多显示器全屏遮罩 | 休息开始时为每个显示器创建沉浸式倒计时遮罩，覆盖 Dock 与菜单栏；结束后销毁窗口以释放内存 |
+| 菜单栏状态与操作 | 菜单栏实时显示剩余时间，可立即休息、跳过、推迟、暂停/继续、重置周期、打开设置或退出 |
+| 会议与媒体自动暂停 | macOS 上检测到任意应用正在使用麦克风或输出音频时自动暂停计时，结束后自动恢复，避免在会议或播放视频时被打断 |
+| 空闲与睡眠感知 | 离开电脑超过阈值自动暂停；系统休眠唤醒后重置专注周期，不触发过期休息 |
+| 统计与每日目标 | 按月汇总专注时长、休息时长、休息次数与活跃天数；提供日历热力图与每日专注目标进度环 |
+| 快捷键 | 四个可自定义的全局快捷键，覆盖立即休息、跳过、推迟与打开设置 |
+| 外观与语言 | 深色、浅色、跟随系统三种主题；简体中文与英文界面，托盘菜单同步本地化 |
+| Windows 适配 | 支持 Windows 系统托盘、NSIS 安装包、登录启动，以及关闭窗口时的确认/后台/退出选项 |
+| 本地数据 | 设置与统计仅保存在本机，不联网同步，也不需要账号 |
 
-## 📸 应用截图
+## 应用截图
 
-### 全屏休息倒计时
-
-<p align="center">
-  <img src="docs/images/休息全屏倒计时.png" width="640" alt="全屏休息倒计时" />
-</p>
-
-深色沉浸式全屏覆盖层，大号倒计时居中显示，附带护眼提示语和跳过按钮。休息结束时播放清脆提示音。
-
-### 休息预警
+### 休息前提醒
 
 <p align="center">
-  <img src="docs/images/休息弹窗.png" width="560" alt="休息预警弹窗" />
+  <img src="docs/images/notice-zh.webp" width="680" alt="休息前提醒卡片，显示距离休息还有 8 秒，可推迟" />
 </p>
 
-屏幕变暗前的最后一道防线——玻璃质感的预警卡片，告诉你还有几秒进休息，可以推迟或等待。
-
-### 菜单栏
+### 全屏休息
 
 <p align="center">
-  <img src="docs/images/菜单.png" width="320" alt="菜单栏下拉菜单" />
+  <img src="docs/images/break-zh.webp" width="760" alt="全屏休息遮罩，居中显示倒计时与护眼提示" />
 </p>
 
-点击菜单栏图标即可：立即休息、跳过、推迟、暂停/继续、重置周期、打开设置或退出。顶部显示当前状态和下次休息时间。
-
-### 设置面板
+### 自动暂停选项
 
 <p align="center">
-  <img src="docs/images/设置界面.png" width="720" alt="设置界面" />
+  <img src="docs/images/options-zh.webp" width="760" alt="Blink 选项设置界面，包含自动暂停会议与媒体播放" />
 </p>
 
-分栏式设置面板：时间（预设方案 + 自定义滑块）、选项、快捷键、关于。支持番茄法、高效节奏等多种内置方案。
+### 统计与每日目标
 
-## 🚀 快速开始
+<p align="center">
+  <img src="docs/images/stats-zh.webp" width="760" alt="Blink 统计界面，包含本月汇总、每日目标进度环与日历热力图" />
+</p>
 
-### 从 DMG 安装（推荐）
+## 安装与运行
 
-1. 从 [Releases](../../releases) 下载最新 `Blink-<version>-arm64.dmg`（Apple Silicon）或 `-amd64.dmg`（Intel）
-2. 打开 `.dmg`，将 **Blink** 拖入 **应用程序**
-3. 在 Finder 中右键 Blink → **打开** → 确认打开（仅需首次）
+### 下载安装包
 
-> ⚠️ 应用采用临时签名（非 Apple Developer ID），首次需通过「右键→打开」绕过 Gatekeeper。之后正常双击即可启动。
+前往 [Releases](https://github.com/wrm244/Blink/releases) 下载最新构建：
 
-### 从源码构建
+- macOS：`Blink-<version>-arm64.dmg`（Apple Silicon）。若页面提供 `-amd64.dmg`，则为 Intel Mac 构建。
+- Windows：`Blink-<version>-windows-amd64-setup.exe`（x64）或 `Blink-<version>-windows-arm64-setup.exe`（ARM64）。
 
-```bash
-# 克隆仓库
-git clone https://github.com/<your-org>/PocketMind.git
-cd PocketMind
+首次打开说明：
 
-# 安装前端依赖
-pnpm install
-
-# 开发模式（热重载）
-wails3 dev -config ./build/config.yml
-
-# 生产构建
-wails3 build                    # -> bin/blink
-wails3 task package             # -> bin/blink.app（临时签名）
-wails3 task darwin:dmg          # -> bin/Blink-<version>-<arch>.dmg
-```
+- macOS 构建使用临时签名，并未经过 Apple Developer ID 公证。首次打开请在 Finder 中右键 Blink，选择「打开」并在弹窗中确认；之后可正常双击启动。
+- Windows 安装包未做 Authenticode 签名，SmartScreen 可能提示「Windows 已保护你的电脑」，选择「更多信息」后点击「仍要运行」。
 
 ### 系统要求
 
-- **macOS 12.0 Monterey** 或更高版本
-- Apple Silicon (M1/M2/M3/M4/M5) 或 Intel Mac
+- macOS 12 Monterey 或更高版本；已发布的 DMG 面向 Apple Silicon，Intel Mac 需要对应的 amd64 构建。
+- Windows 10 或 Windows 11；支持 x64 与 ARM64。
+- Windows 安装包会包含 WebView2 运行时安装引导。
 
-## 🛠️ 技术栈
+### 从源码构建
+
+需要 Go 1.27、Node.js 22、pnpm 12 与 [Wails v3 CLI](https://v3.wails.io)。前端依赖统一使用 pnpm，仓库锁文件为 `frontend/pnpm-lock.yaml`。
+
+```bash
+# 获取源码
+git clone https://github.com/wrm244/Blink.git
+cd Blink
+
+# 安装前端依赖
+cd frontend && pnpm install && cd ..
+
+# 开发模式（Go + Vite 热重载，Vite 端口 9245）
+wails3 dev -config ./build/config.yml
+
+# 生产构建
+wails3 build
+
+# 打包
+wails3 task package             # macOS .app / Windows 安装包
+wails3 task darwin:dmg          # macOS DMG
+wails3 task windows:package ARCH=amd64
+```
+
+### 测试与校验
+
+```bash
+# Go 单元测试（必须启用 -race，用于捕获并发状态机问题）
+go test -race ./internal/...
+
+# 前端类型检查与生产构建
+cd frontend
+pnpm exec vue-tsc --noEmit
+pnpm run build
+
+# Playwright 端到端测试、无障碍与视觉回归（首次需安装 Chromium）
+pnpm exec playwright install chromium
+pnpm run test:e2e
+```
+
+## 快捷键
+
+| 操作 | macOS | Windows |
+| --- | --- | --- |
+| 立即开始休息 | `Cmd+Shift+B` | `Ctrl+Shift+B` |
+| 跳过当前休息 | `Cmd+Shift+S` | `Ctrl+Shift+S` |
+| 推迟休息 | `Cmd+Shift+P` | `Ctrl+Shift+P` |
+| 打开设置 | `Cmd+Shift+,` | `Ctrl+Shift+,` |
+
+快捷键可在设置面板中重新绑定，也可以清空以禁用。重复绑定会在保存前得到提示。
+
+## 数据与隐私
+
+- 设置文件：`~/Library/Application Support/Blink/settings.json`（macOS）、`%AppData%\Blink\settings.json`（Windows）。
+- 统计数据：与设置文件同目录的 `stats.json`，后台批量写入，退出时强制刷盘。
+- 所有数据仅保存在本机；应用不包含账户系统、埋点或远程同步。
+- 休息屏会尝试加载每日一句与壁纸；请求失败时自动回退到本地渐变背景。
+
+## 技术栈
 
 | 层 | 技术 |
 | --- | --- |
-| 桌面框架 | [Wails v3](https://v3.wails.io) |
-| 后端语言 | Go |
-| 前端框架 | Vue 3 + TypeScript |
-| UI 样式 | Tailwind CSS v4 |
-| 国际化 | vue-i18n |
-| 设计风格 | Slate 石板灰体系 — 单色无渐变，沉稳不打扰 |
+| 桌面框架 | Wails v3 |
+| 后端 | Go，CGo 调用 macOS 平台 API |
+| 前端 | Vue 3、TypeScript、Vite |
+| 样式 | Tailwind CSS v4，Slate 单色设计体系 |
+| 国际化 | vue-i18n（zh-CN / en） |
+| 测试 | Go testing（`-race`）、Playwright、axe-core、视觉回归快照 |
+| 文档站点 | 纯静态 HTML / CSS / JavaScript，部署在 GitHub Pages |
 
-## 📦 架构概览
+## 架构概览
 
-```
-├── main.go                 # 入口：嵌入资源并装配各管理器
-
+```text
+.
+├── main.go                     # 入口：嵌入前端资源、装配引擎/管理器/托盘/服务
 ├── internal/
-│   ├── breakengine/        # 计时状态机（阶段转换、空闲检测、睡眠恢复）
-│   ├── config/             # 设置结构体 + JSON 持久化
-│   ├── service/            # 前端调用的 Wails Service（引导门控 + 引擎控制）
-│   ├── prefs/              # 设置窗口生命周期 + 关闭确认流程
-│   ├── tray/               # 菜单栏托盘、下拉菜单与状态文本（含 i18n）
-│   ├── shortcuts/          # 全局快捷键注册
-│   ├── nav/                # 一次性导航目标（待打开的标签页）
-│   ├── stats/              # 每日专注/休息统计存储
-│   ├── atomicfile/         # 原子文件写入
-│   └── platform/           # CGo：macOS 空闲时间 + NSSound 提示音
-│
-└── frontend/src/
-    ├── views/              # Settings / BreakOverlay / PreBreakNotice
-    ├── components/         # 玻璃面板组件库
-    └── locales/            # 中英文语言包
+│   ├── atomicfile/             # 原子文件写入
+│   ├── breakengine/            # 状态机、窗口协调循环、休息控制、空闲与休眠处理
+│   ├── config/                 # Settings 结构体、默认值补全与 JSON 持久化
+│   ├── nav/                    # 待打开设置标签页的一次性导航邮箱
+│   ├── platform/               # 平台能力：空闲时间、音频活动检测、提示音、Dock 激活、登录启动、语言
+│   ├── prefs/                  # 设置窗口生命周期与关闭确认状态机
+│   ├── service/                # BreakService：暴露给前端的 Wails Service
+│   ├── shortcuts/              # 全局快捷键注册与串行重绑
+│   ├── stats/                  # 每日统计存储与批量落盘
+│   └── tray/                   # 托盘菜单、倒计时标题、平台差异实现
+├── frontend/
+│   ├── src/views/              # Settings / BreakOverlay / PreBreakNotice
+│   ├── src/components/         # 玻璃拟态基础组件与各设置标签页
+│   ├── src/composables/        # 设置保存、主题、计时配置、休息屏逻辑
+│   ├── src/locales/            # 中英文语言包
+│   ├── bindings/               # Wails 生成的 TypeScript 绑定（勿手工修改）
+│   └── e2e/                    # Wails 模拟运行时、E2E、axe 与视觉回归测试
+├── site/                       # GitHub Pages 项目主页
+└── docs/images/                # README 使用的应用截图
 ```
 
-## 📋 快捷键一览
+核心设计约束与并发说明见 [AGENTS.md](./AGENTS.md)。要点包括：窗口 API 只在独立协程中调用，避免主线程阻塞；状态机通过容量为 1 的通道发布期望窗口状态；引擎锁内不调用 Wails 窗口 API。
 
-| 快捷键 | 功能 |
-| --- | --- |
-| `Cmd+Shift+B` | 立即开始休息 |
-| `Cmd+Shift+,` | 打开设置 |
-| `Cmd+Shift+/` | 跳过当前休息 |
-| `Cmd+Shift+.` | 推迟休息 |
+## 参与贡献
 
-> 可在设置面板中自定义。
+欢迎提交 Issue 与 Pull Request。修改前请先阅读 [AGENTS.md](./AGENTS.md)，并确保：
 
-## 🗺️ 路线图
+- Go 测试通过：`go test -race ./internal/...`
+- 前端类型检查与构建通过：`pnpm exec vue-tsc --noEmit`、`pnpm run build`
+- 交互或界面变更后运行 `pnpm run test:e2e`；只有确认界面改动符合预期时才更新视觉基线
 
-- [x] 会议/通话检测 —— 视频会议时自动暂停
-- [x] 媒体播放检测 —— 看视频时自动暂停
-- [x] 统计面板 —— 每日/每周休息完成率
-- [x] 每日专注目标 —— 统计页进度环，实时显示今日目标完成度
-- [x] Windows / Linux 支持
-- [ ] Apple Developer ID 签名 + 公证
+## 路线图
 
-## 🤝 参与贡献
+- [x] macOS 与 Windows 桌面构建
+- [x] 多显示器全屏休息遮罩
+- [x] 会议与媒体播放自动暂停（macOS）
+- [x] 统计面板、日历热力图与每日专注目标
+- [x] Windows 托盘、安装包、登录启动与关闭确认选项
+- [x] Playwright 端到端测试、axe 无障碍检查与视觉回归快照
+- [ ] Apple Developer ID 签名与公证
+- [ ] Windows Authenticode 代码签名
+- [ ] 官方 Linux 打包与发布
 
-欢迎 Issue 和 PR！开发前建议先跑一下：
-
-```bash
-pnpm install        # 安装前端依赖
-wails3 dev          # 启动热重载开发服务器
-```
-
-## 📄 许可证
+## 许可证
 
 [MIT](./LICENSE)
 
-© 2026 Blink. Free and open source.
+© 2026 Blink

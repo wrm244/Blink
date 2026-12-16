@@ -1,244 +1,432 @@
-/* =========================================================
- * Blink 落地页脚本
- * - 从 GitHub API 拉取最新 Release（含预发布），自动填充「一键下载」按钮
- * - 部署到 *.github.io 时自动识别仓库；本地/其他域名回退到真实仓库
- * - 分体下载按钮：默认 Apple Silicon，可下拉切换 Intel
- * - API 失败时优雅降级到 Releases 页面
- *
- * 说明：本项目目前只发 beta（pre-release），而 /releases/latest 只返回
- * 非预发布版本，会 404。因此这里用 /releases 列表接口，取最新一条。
- * ========================================================= */
-
-// 如需覆盖仓库（例如绑定自定义域名时自动识别失效），可取消下面注释：
-// window.BLINK_REPO = { owner: "wrm244", repo: "Blink" };
-
-// 真实仓库（本地预览 / 非 github.io 域名时的回退值）
-const REAL_REPO = { owner: "wrm244", repo: "Blink" };
-
-(function () {
+(() => {
   "use strict";
+
+  const REAL_REPO = { owner: "wrm244", repo: "Blink" };
+  const API_TIMEOUT_MS = 8000;
 
   const ARCH_LABELS = {
     arm64: "Apple Silicon",
     amd64: "Intel Mac",
-    win64: "Windows · x64",
-    winarm: "Windows · ARM64",
+    win64: "Windows x64",
+    winarm: "Windows ARM64",
   };
 
   function getRepo() {
-    if (window.BLINK_REPO && window.BLINK_REPO.owner && window.BLINK_REPO.repo) {
+    if (
+      window.BLINK_REPO &&
+      typeof window.BLINK_REPO.owner === "string" &&
+      typeof window.BLINK_REPO.repo === "string"
+    ) {
       return window.BLINK_REPO;
     }
-    // 部署到 GitHub Pages 项目页：owner.github.io/<repo>/
-    const parts = window.location.pathname.split("/").filter(Boolean);
-    const hostMatch = window.location.hostname.match(/^([^.]+)\.github\.io$/);
-    if (hostMatch && parts.length > 0) {
-      return { owner: hostMatch[1], repo: parts[0] };
+
+    try {
+      const host = window.location.hostname;
+      const firstSegment = window.location.pathname.split("/").filter(Boolean)[0];
+      if (host.endsWith(".github.io") && firstSegment) {
+        return { owner: host.split(".")[0], repo: firstSegment };
+      }
+    } catch (_) {
+      // Fall through to the canonical repository.
     }
+
     return REAL_REPO;
   }
 
-  function findAsset(assets, suffix) {
-    if (!assets || !assets.length) return null;
-    return assets.find((a) => a.name.toLowerCase().endsWith(suffix)) || null;
-  }
-
-  function closeAllMenus() {
-    document.querySelectorAll(".dl.open").forEach((dl) => {
-      dl.classList.remove("open");
-      const t = dl.querySelector(".dl-toggle");
-      if (t) t.setAttribute("aria-expanded", "false");
-    });
-  }
-
-  // 粗略识别访问者操作系统（mac / windows / other）。
   function detectOS() {
-    const ua = navigator.userAgent || "";
-    const platform = navigator.platform || "";
-    const uaData = navigator.userAgentData;
-    if (uaData && uaData.platform) {
-      if (/Windows/i.test(uaData.platform)) return "windows";
-      if (/Mac/i.test(uaData.platform)) return "mac";
-    }
-    if (/Win/i.test(platform) || /Windows/i.test(ua)) return "windows";
-    if (/Mac/i.test(platform) || /Macintosh|Mac OS X/i.test(ua)) return "mac";
+    const platform =
+      (navigator.userAgentData &&
+        typeof navigator.userAgentData.platform === "string" &&
+        navigator.userAgentData.platform) ||
+      navigator.platform ||
+      navigator.userAgent ||
+      "";
+    const value = platform.toLowerCase();
+    if (value.includes("win")) return "windows";
+    if (value.includes("mac") || value.includes("darwin")) return "mac";
     return "other";
   }
 
-  // 按访问者系统把对应平台的选项排到下拉菜单最前。
   function orderMenuForOS(dl, os) {
     const menu = dl.querySelector(".dl-menu");
     if (!menu) return;
+
     const order =
       os === "windows"
         ? ["win64", "winarm", "arm64", "amd64"]
         : ["arm64", "amd64", "win64", "winarm"];
+
     const items = Array.from(menu.querySelectorAll(".dl-item"));
-    items
-      .sort((a, b) => order.indexOf(a.dataset.arch) - order.indexOf(b.dataset.arch))
-      .forEach((it) => menu.appendChild(it));
+    order.forEach((arch) => {
+      const item = items.find((entry) => entry.dataset.arch === arch);
+      if (item) menu.appendChild(item);
+    });
   }
 
-  // 在当前系统的两个架构里挑一个「可用」的作为默认（资产缺失则回退到另一个）。
-  function pickDefaultArch(dl, os) {
-    const candidates = os === "windows" ? ["win64", "winarm"] : ["arm64", "amd64"];
-    for (const a of candidates) {
-      const item = dl.querySelector('.dl-item[data-arch="' + a + '"]');
-      if (item && !item.disabled) return a;
-    }
-    return "arm64";
-  }
-
-  // 设置某个分体按钮当前选中的架构，并刷新主按钮指向
-  function setDlArch(dl, arch, fallbackUrl) {
-    const url = dl._urls && dl._urls[arch] ? dl._urls[arch] : fallbackUrl || "#";
-    const main = dl.querySelector(".dl-main");
-    const archEl = dl.querySelector(".dl-arch");
-    if (main) main.href = url;
-    if (archEl) archEl.textContent = ARCH_LABELS[arch] || "";
-    dl.querySelectorAll(".dl-item").forEach((it) =>
-      it.classList.toggle("is-active", it.dataset.arch === arch)
+  function getEnabledItems(dl) {
+    return Array.from(dl.querySelectorAll(".dl-item")).filter(
+      (item) => !item.disabled
     );
+  }
+
+  function pickDefaultArch(dl, os) {
+    const preferred =
+      os === "windows" ? ["win64", "winarm"] : ["arm64", "amd64"];
+    const fallback = ["arm64", "amd64", "win64", "winarm"];
+    const enabled = new Set(
+      getEnabledItems(dl).map((item) => item.dataset.arch)
+    );
+
+    for (const arch of preferred) {
+      if (enabled.has(arch)) return arch;
+    }
+    for (const arch of fallback) {
+      if (enabled.has(arch)) return arch;
+    }
+    return null;
+  }
+
+  function setDlArch(dl, arch, fallbackUrl) {
+    const main = dl.querySelector(".dl-main");
+    if (!main) return;
+
+    const url = (dl._urls && dl._urls[arch]) || fallbackUrl;
+    if (url) main.href = url;
+
+    const label = ARCH_LABELS[arch] || arch;
+    const archEl = dl.querySelector(".dl-arch");
+    if (archEl) archEl.textContent = label;
+
+    dl.querySelectorAll(".dl-item").forEach((item) => {
+      const active = item.dataset.arch === arch && !item.disabled;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-checked", active ? "true" : "false");
+    });
+
     dl._current = arch;
   }
 
-  async function initDownload() {
-    const repo = getRepo();
-    // 用 releases 列表（含预发布），按创建时间倒序，第一条即最新
-    const apiUrl = `https://api.github.com/repos/${repo.owner}/${repo.repo}/releases?per_page=1`;
-    const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
-    const releasesUrl = repoUrl + "/releases";
+  function closeMenu(dl, restoreFocus) {
+    const menu = dl.querySelector(".dl-menu");
+    const toggle = dl.querySelector(".dl-toggle");
+    if (!menu || !toggle) return;
 
-    const versionTag = document.getElementById("version-tag");
-    const releasesLink = document.getElementById("releases-link");
-    const dls = Array.from(document.querySelectorAll(".dl"));
-    const os = detectOS();
-
-    if (releasesLink) releasesLink.href = releasesUrl;
-    // 自动把占位 github.com 链接（导航/页脚）指向真实仓库
-    document
-      .querySelectorAll('a[href="https://github.com"]')
-      .forEach((a) => (a.href = repoUrl));
-
-    // 按访问者系统把对应平台安装包排到菜单最前，并预选为默认下载项
-    const dfltArch = os === "windows" ? "win64" : "arm64";
-    dls.forEach((dl) => {
-      orderMenuForOS(dl, os);
-      setDlArch(dl, dfltArch, releasesUrl);
-    });
-
-    try {
-      const res = await fetch(apiUrl, {
-        headers: { Accept: "application/vnd.github+json" },
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const list = await res.json();
-      const data = Array.isArray(list) ? list[0] : list;
-      if (!data) throw new Error("no release");
-
-      const tag = data.tag_name || data.name || "";
-      if (versionTag) versionTag.textContent = "最新版本 " + tag;
-
-      const arm = findAsset(data.assets, "-arm64.dmg") || findAsset(data.assets, ".dmg");
-      const intel =
-        findAsset(data.assets, "-amd64.dmg") || findAsset(data.assets, "-x64.dmg");
-      // Windows 安装包命名：Blink-<版本>-windows-<arch>-setup.exe
-      const winX64 =
-        findAsset(data.assets, "-windows-amd64-setup.exe") ||
-        findAsset(data.assets, "-amd64-setup.exe");
-      const winArm =
-        findAsset(data.assets, "-windows-arm64-setup.exe") ||
-        findAsset(data.assets, "-arm64-setup.exe");
-
-      dls.forEach((dl) => {
-        dl._urls = {
-          arm64: arm ? arm.browser_download_url : releasesUrl,
-          amd64: intel ? intel.browser_download_url : releasesUrl,
-          win64: winX64 ? winX64.browser_download_url : releasesUrl,
-          winarm: winArm ? winArm.browser_download_url : releasesUrl,
-        };
-        // 缺失对应平台的资产时禁用该项，避免用户点到空地址
-        const disableIfMissing = (arch, asset) => {
-          const item = dl.querySelector('.dl-item[data-arch="' + arch + '"]');
-          if (item && !asset) {
-            item.classList.add("is-disabled");
-            item.disabled = true;
-          }
-        };
-        disableIfMissing("amd64", intel);
-        disableIfMissing("win64", winX64);
-        disableIfMissing("winarm", winArm);
-        // 保持当前选中（按系统预置）；若其资产缺失则回退到同平台另一架构
-        let sel = dl._current || (os === "windows" ? "win64" : "arm64");
-        const selItem = dl.querySelector('.dl-item[data-arch="' + sel + '"]');
-        if (selItem && selItem.disabled) sel = pickDefaultArch(dl, os);
-        setDlArch(dl, sel, releasesUrl);
-      });
-    } catch (err) {
-      // 网络/限流失败：保留按钮指向 Releases 页面，版本标签降级
-      if (versionTag) versionTag.textContent = "免费 · 开源";
-      console.warn("获取最新 Release 失败，已降级到 Releases 页面：", err);
-    }
+    menu.hidden = true;
+    dl.classList.remove("open");
+    toggle.setAttribute("aria-expanded", "false");
+    if (restoreFocus) toggle.focus();
   }
 
-  function initSplitButtons() {
-    document.querySelectorAll(".dl").forEach((dl) => {
+  function closeAllMenus(exceptDl) {
+    document.querySelectorAll(".dl.open").forEach((dl) => {
+      if (dl !== exceptDl) closeMenu(dl, false);
+    });
+  }
+
+  function openMenu(dl, whichEnd) {
+    closeAllMenus(dl);
+
+    const menu = dl.querySelector(".dl-menu");
+    const toggle = dl.querySelector(".dl-toggle");
+    if (!menu || !toggle) return;
+
+    menu.hidden = false;
+    dl.classList.add("open");
+    toggle.setAttribute("aria-expanded", "true");
+
+    const items = getEnabledItems(dl);
+    if (items.length === 0) return;
+    (whichEnd === "last" ? items[items.length - 1] : items[0]).focus();
+  }
+
+  function initSplitButtons(dls) {
+    dls.forEach((dl) => {
+      const menu = dl.querySelector(".dl-menu");
       const toggle = dl.querySelector(".dl-toggle");
-      if (toggle) {
-        toggle.addEventListener("click", function (e) {
-          e.stopPropagation();
-          const willOpen = !dl.classList.contains("open");
-          closeAllMenus();
-          if (willOpen) {
-            dl.classList.add("open");
-            toggle.setAttribute("aria-expanded", "true");
+      const main = dl.querySelector(".dl-main");
+      if (!menu || !toggle) return;
+
+      toggle.addEventListener("click", () => {
+        if (dl.classList.contains("open")) {
+          closeMenu(dl, false);
+        } else {
+          openMenu(dl, "first");
+        }
+      });
+
+      toggle.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!dl.classList.contains("open")) {
+            openMenu(dl, event.key === "ArrowDown" ? "first" : "last");
+          } else {
+            const items = getEnabledItems(dl);
+            if (items.length > 0) {
+              (
+                event.key === "ArrowDown"
+                  ? items[0]
+                  : items[items.length - 1]
+              ).focus();
+            }
           }
+        } else if (event.key === "Escape" && dl.classList.contains("open")) {
+          event.preventDefault();
+          closeMenu(dl, true);
+        } else if (event.key === "Tab" && dl.classList.contains("open")) {
+          closeMenu(dl, false);
+        }
+      });
+
+      menu.addEventListener("keydown", (event) => {
+        const items = getEnabledItems(dl);
+        if (items.length === 0) return;
+
+        const currentIndex = items.indexOf(document.activeElement);
+        let nextIndex = null;
+
+        switch (event.key) {
+          case "ArrowDown":
+            nextIndex = (currentIndex + 1) % items.length;
+            break;
+          case "ArrowUp":
+            nextIndex =
+              (currentIndex - 1 + items.length) % items.length;
+            break;
+          case "Home":
+            nextIndex = 0;
+            break;
+          case "End":
+            nextIndex = items.length - 1;
+            break;
+          case "Escape":
+            event.preventDefault();
+            closeMenu(dl, true);
+            return;
+          case "Tab":
+            closeMenu(dl, false);
+            return;
+          default:
+            return;
+        }
+
+        event.preventDefault();
+        items[nextIndex].focus();
+      });
+
+      menu.querySelectorAll(".dl-item").forEach((item) => {
+        item.addEventListener("click", () => {
+          if (item.disabled) return;
+          const arch = item.dataset.arch;
+          setDlArch(dl, arch, dl._fallbackUrl);
+          document.querySelectorAll(".dl").forEach((other) => {
+            if (other === dl) return;
+            const available = Array.from(
+              other.querySelectorAll(".dl-item")
+            ).some(
+              (otherItem) =>
+                otherItem.dataset.arch === arch && !otherItem.disabled
+            );
+            if (available) setDlArch(other, arch, other._fallbackUrl);
+          });
+          closeMenu(dl, true);
+        });
+      });
+
+      if (main) {
+        main.addEventListener("click", () => {
+          if (dl.classList.contains("open")) closeMenu(dl, false);
         });
       }
+    });
+  }
+
+  function assetName(asset) {
+    return asset && typeof asset.name === "string"
+      ? asset.name.toLowerCase()
+      : "";
+  }
+
+  function findAsset(assets, suffixes) {
+    for (const suffix of suffixes) {
+      const match = assets.find(
+        (asset) =>
+          assetName(asset).endsWith(suffix) && asset.browser_download_url
+      );
+      if (match) return match;
+    }
+    return null;
+  }
+
+  function findMacArmAsset(assets) {
+    const specific = findAsset(assets, ["-arm64.dmg", "-aarch64.dmg"]);
+    if (specific) return specific;
+
+    return (
+      assets.find((asset) => {
+        const name = assetName(asset);
+        if (!name.endsWith(".dmg") || !asset.browser_download_url) return false;
+        return !/(amd64|x64|x86_64|intel|arm64|aarch64)/.test(name);
+      }) || null
+    );
+  }
+
+  function releaseUrls(assets) {
+    const arm = findMacArmAsset(assets);
+    const intel = findAsset(assets, [
+      "-amd64.dmg",
+      "-x64.dmg",
+      "-x86_64.dmg",
+      "-intel.dmg",
+    ]);
+    const winX64 = findAsset(assets, [
+      "-windows-amd64-setup.exe",
+      "-windows-x64-setup.exe",
+      "-amd64-setup.exe",
+      "-x64-setup.exe",
+    ]);
+    const winArm = findAsset(assets, [
+      "-windows-arm64-setup.exe",
+      "-arm64-setup.exe",
+    ]);
+
+    return {
+      arm64: arm ? arm.browser_download_url : null,
+      amd64: intel ? intel.browser_download_url : null,
+      win64: winX64 ? winX64.browser_download_url : null,
+      winarm: winArm ? winArm.browser_download_url : null,
+    };
+  }
+
+  function applyRelease(dls, os, release, releasesUrl, versionTag) {
+    if (!release || typeof release.tag_name !== "string") {
+      if (versionTag) versionTag.textContent = "前往 Releases 查看最新版本";
+      return;
+    }
+
+    if (versionTag) versionTag.textContent = "最新版本 " + release.tag_name;
+
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const urls = releaseUrls(assets);
+
+    dls.forEach((dl) => {
+      dl._urls = {};
+      Object.keys(urls).forEach((arch) => {
+        dl._urls[arch] = urls[arch] || releasesUrl;
+      });
+
       dl.querySelectorAll(".dl-item").forEach((item) => {
-        item.addEventListener("click", function () {
-          if (item.disabled) return;
-          setDlArch(dl, item.dataset.arch, null);
-          dl.classList.remove("open");
-          const t = dl.querySelector(".dl-toggle");
-          if (t) t.setAttribute("aria-expanded", "false");
-        });
+        const arch = item.dataset.arch;
+        const missing = !urls[arch];
+        item.disabled = missing;
+        item.classList.toggle("is-disabled", missing);
+        item.setAttribute("aria-disabled", missing ? "true" : "false");
+        if (missing) {
+          item.classList.remove("is-active");
+          item.setAttribute("aria-checked", "false");
+        }
+      });
+
+      const current = dl._current;
+      if (current && urls[current]) {
+        setDlArch(dl, current, urls[current]);
+        return;
+      }
+
+      const next = pickDefaultArch(dl, os);
+      if (next) {
+        setDlArch(dl, next, urls[next] || releasesUrl);
+        return;
+      }
+
+      const main = dl.querySelector(".dl-main");
+      const archEl = dl.querySelector(".dl-arch");
+      if (main) {
+        main.href = releasesUrl;
+      }
+      if (archEl) archEl.textContent = "前往 Releases 选择版本";
+      dl._current = null;
+    });
+  }
+
+  function initDownloads() {
+    const { owner, repo } = getRepo();
+    const repoUrl = `https://github.com/${owner}/${repo}`;
+    const releasesUrl = `${repoUrl}/releases`;
+    const os = detectOS();
+    const dls = Array.from(document.querySelectorAll(".dl"));
+    const versionTag = document.getElementById("version-tag");
+    const releasesLink = document.getElementById("releases-link");
+
+    document
+      .querySelectorAll('a[href="https://github.com"]')
+      .forEach((link) => {
+        link.href = repoUrl;
+      });
+
+    if (releasesLink) releasesLink.href = releasesUrl;
+
+    dls.forEach((dl) => {
+      dl._urls = {};
+      dl._fallbackUrl = releasesUrl;
+      dl._current = null;
+      orderMenuForOS(dl, os);
+      setDlArch(dl, os === "windows" ? "win64" : "arm64", releasesUrl);
+    });
+
+    initSplitButtons(dls);
+
+    const controller =
+      typeof AbortController === "function" ? new AbortController() : null;
+    const timeout = controller
+      ? window.setTimeout(() => controller.abort(), API_TIMEOUT_MS)
+      : null;
+
+    fetch(
+      `https://api.github.com/repos/${owner}/${repo}/releases?per_page=1`,
+      {
+        headers: { Accept: "application/vnd.github+json" },
+        signal: controller ? controller.signal : undefined,
+      }
+    )
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        const release = Array.isArray(data) ? data[0] : null;
+        applyRelease(dls, os, release, releasesUrl, versionTag);
+      })
+      .catch((error) => {
+        if (versionTag) versionTag.textContent = "前往 Releases 查看最新版本";
+        console.warn("Blink: release lookup failed, falling back to Releases.", error);
+      })
+      .finally(() => {
+        if (timeout !== null) window.clearTimeout(timeout);
+      });
+  }
+
+  function init() {
+    document.addEventListener("click", (event) => {
+      document.querySelectorAll(".dl.open").forEach((dl) => {
+        if (!dl.contains(event.target)) closeMenu(dl, false);
       });
     });
 
-    // 点击空白处 / 按 Esc 关闭所有菜单
-    document.addEventListener("click", function (e) {
-      if (!e.target.closest(".dl")) closeAllMenus();
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const open = document.querySelector(".dl.open");
+      if (open) {
+        event.preventDefault();
+        closeMenu(open, true);
+      }
     });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeAllMenus();
-    });
+
+    initDownloads();
   }
 
-  // 滚动揭示动画
-  function initReveal() {
-    const els = document.querySelectorAll(".reveal");
-    if (!("IntersectionObserver" in window)) {
-      els.forEach((e) => e.classList.add("in"));
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("in");
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { threshold: 0.12 }
-    );
-    els.forEach((e) => io.observe(e));
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
   }
-
-  document.addEventListener("DOMContentLoaded", function () {
-    initDownload();
-    initSplitButtons();
-    initReveal();
-  });
 })();

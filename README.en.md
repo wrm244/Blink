@@ -1,178 +1,209 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="160" alt="Blink Logo" />
+  <img src="docs/images/logo.png" width="112" alt="Blink logo" />
 </p>
 
 <h1 align="center">Blink</h1>
+
 <p align="center">
-  <strong>Smart Eye-Care Break Reminders · Make the 20-20-20 Rule Stick</strong>
+  <strong>A quiet 20-20-20 eye-care reminder that lives in your menu bar</strong><br />
+  Focus for 20 minutes, then look about 20 feet away for 20 seconds.
 </p>
 
 <p align="center">
-  English · <a href="./README.md">简体中文</a>
+  English · <a href="./README.md">简体中文</a> · <a href="https://wrm244.github.io/Blink/">Website</a>
 </p>
-
----
 
 <p align="center">
-  <img src="docs/images/设置界面.png" width="720" alt="Blink Settings" />
+  <img src="docs/images/settings-en.webp" width="760" alt="Blink timing settings in the dark theme" />
 </p>
 
-## Why Blink?
+Blink is a desktop app for macOS and Windows. It stays out of your way, gives you a short heads-up before each break, shows a calm full-screen break countdown, and keeps a local record of your focus and rest rhythm. No account and no cloud sync.
 
-Staring at screens for hours keeps your ciliary muscles contracted — a leading cause of eye strain, dry eyes, and worsening vision. Ophthalmologists recommend the **[20-20-20 rule](https://www.aoa.org/healthy-eyes/caring-for-your-eyes/protecting-your-eyes/20-20-20-rule)**:
-
-> **Every 20 minutes → look ~20 feet away → for 20 seconds**
-
-Simple in theory, but nearly impossible to remember consistently.
-
-Blink automates it. It lives in your menu bar, counts quietly, and gently reminds you to look up when the time comes. You just follow along — Blink handles the rest.
-
-## Key Features
+## Features
 
 | Feature | Details |
 | --- | --- |
-| 🧭 **First-run onboarding** | Setup screen on first launch — no surprise pop-ups before you're ready |
-| ⏱️ **Live menu-bar countdown** | See exactly how long until your next break at a glance |
-| 🔄 **Focus → Pre-break → Break** cycle | Frequent short breaks + occasional longer ones, natural rhythm |
-| 🖥️ **Full-screen break overlay** | Covers all displays (multi-monitor aware), large countdown + chime |
-| 🔔 **Pre-break notice** | Heads-up before screen dims so you can wrap up |
-| 😴 **Idle-aware** | Pauses when you step away, resumes on return; survives system sleep |
-| ⌨️ **Global keyboard shortcuts** | Start / skip / postpone / preferences without touching the mouse |
-| 🎨 **Fully configurable** | Timing, frequency, shortcuts, appearance, language — your call |
-| 🌐 **Bilingual UI** | Chinese / English; defaults to system language, switchable anytime |
+| First-run onboarding | Choose language, appearance, and initial settings on first launch; the timer only starts when you press Start focusing |
+| Focus cycle | Focus, heads-up, short break, and long break advance in order. Defaults: 20-minute focus, 20-second short break, and a 5-minute long break after every 4 short breaks |
+| Timing presets | Built-in 20-20-20, Pomodoro (25/5), 52/17, and custom schemes; every duration can be adjusted independently |
+| Pre-break notice | A countdown card appears before the break starts, with an option to postpone the break or wait for it to begin |
+| Multi-monitor overlay | Creates a full-screen countdown overlay on every display, covering the Dock and menu bar, and destroys the windows when the break ends to release memory |
+| Menu-bar status and actions | Shows the time remaining in the menu bar; start a break now, skip, postpone, pause/resume, reset the cycle, open settings, or quit |
+| Meeting and media auto-pause | On macOS, Blink pauses while any application is using the microphone or playing audio, then resumes automatically when the activity ends so meetings and videos are not interrupted |
+| Idle and sleep aware | Pauses after a period of inactivity; after system sleep, resets the focus period instead of firing a stale break |
+| Statistics and daily goal | Monthly focus time, break time, break count, and active days, plus a calendar heatmap and a daily focus goal ring |
+| Global shortcuts | Four customizable shortcuts for starting a break, skipping, postponing, and opening settings |
+| Appearance and language | Dark, light, or system theme; Simplified Chinese and English UI with matching localized tray menus |
+| Windows support | Native tray integration, NSIS installer, launch at login, and close-window behavior (ask, background, or quit) |
+| Local data | Settings and statistics stay on your machine; there is no account system or remote sync |
 
 ## Screenshots
 
-### Full-Screen Break Countdown
+### Pre-break notice
 
 <p align="center">
-  <img src="docs/images/休息全屏倒计时.png" width="640" alt="Full-screen break countdown" />
+  <img src="docs/images/notice-en.webp" width="680" alt="Pre-break notice showing 8 seconds remaining with a postpone button" />
 </p>
 
-Immersive dark full-screen overlay with a centered countdown, eye-care tip, and skip button. A gentle chime plays when the break ends.
-
-### Pre-Break Notice
+### Full-screen break
 
 <p align="center">
-  <img src="docs/images/休息弹窗.png" width="560" alt="Pre-break notice" />
+  <img src="docs/images/break-en.webp" width="760" alt="Full-screen break overlay with a centered countdown and break guidance" />
 </p>
 
-A glass-morphic notification card that appears before the screen dims — tells you how many seconds left and lets you postpone or wait.
-
-### Menu Bar
+### Auto-pause options
 
 <p align="center">
-  <img src="docs/images/菜单.png" width="320" alt="Menu bar dropdown" />
+  <img src="docs/images/options-en.webp" width="760" alt="Blink options screen with meeting and media auto-pause settings" />
 </p>
 
-Click the tray icon to: take a break now, skip, postpone, pause/resume, reset cycle, open preferences, or quit. The header shows current status and next break time.
-
-### Settings Panel
+### Statistics and daily goal
 
 <p align="center">
-  <img src="docs/images/设置界面.png" width="720" alt="Settings panel" />
+  <img src="docs/images/stats-en.webp" width="760" alt="Blink statistics screen with monthly summary, daily goal ring, and calendar heatmap" />
 </p>
 
-Tabbed settings: timing (presets + custom sliders), options, shortcuts, about. Includes Pomodoro, high-efficiency rhythm, and other built-in presets.
+## Install and run
 
-## Quick Start
+### Download
 
-### Install from DMG (Recommended)
+Get the latest build from [Releases](https://github.com/wrm244/Blink/releases):
 
-1. Download the latest `Blink-<version>-arm64.dmg` (Apple Silicon) or `-amd64.dmg` (Intel) from [Releases](../../releases)
-2. Open the `.dmg`, drag **Blink** into **Applications**
-3. In Finder, right-click Blink → **Open** → confirm **Open** (first time only)
+- macOS: `Blink-<version>-arm64.dmg` (Apple Silicon). If an `-amd64.dmg` asset is published, it is the Intel Mac build.
+- Windows: `Blink-<version>-windows-amd64-setup.exe` (x64) or `Blink-<version>-windows-arm64-setup.exe` (ARM64).
 
-> ⚠️ The app is ad-hoc signed (not Apple Developer ID), so the first launch requires right-click → Open to bypass Gatekeeper. After that, double-click works normally.
+First launch notes:
 
-### Build from Source
+- macOS builds are ad-hoc signed and not notarized with an Apple Developer ID. On first launch, right-click Blink in Finder, choose Open, and confirm. Normal double-click works afterward.
+- Windows installers are not Authenticode signed. SmartScreen may show a warning; choose More info, then Run anyway.
+
+### System requirements
+
+- macOS 12 Monterey or later. Published DMGs target Apple Silicon; Intel Macs need the amd64 build if provided.
+- Windows 10 or Windows 11, on x64 or ARM64.
+- The Windows installer includes the WebView2 runtime bootstrapper.
+
+### Build from source
+
+Prerequisites: Go 1.27, Node.js 22, pnpm 12, and the [Wails v3 CLI](https://v3.wails.io). Frontend dependencies use pnpm only; the lockfile is `frontend/pnpm-lock.yaml`.
 
 ```bash
 # Clone
-git clone https://github.com/<your-org>/PocketMind.git
-cd PocketMind
+git clone https://github.com/wrm244/Blink.git
+cd Blink
 
-# Install frontend deps
-pnpm install
+# Install frontend dependencies
+cd frontend && pnpm install && cd ..
 
-# Dev mode (hot-reload)
+# Development mode (Go + Vite hot reload, Vite port 9245)
 wails3 dev -config ./build/config.yml
 
 # Production build
-wails3 build                    # -> bin/blink
-wails3 task package             # -> bin/blink.app (ad-hoc signed)
-wails3 task darwin:dmg          # -> bin/Blink-<version>-<arch>.dmg
+wails3 build
+
+# Packaging
+wails3 task package             # macOS .app / Windows installer
+wails3 task darwin:dmg          # macOS DMG
+wails3 task windows:package ARCH=amd64
 ```
 
-### System Requirements
+### Tests and checks
 
-- **macOS 12.0 Monterey** or later
-- Apple Silicon (M1/M2/M3/M4) or Intel Mac
+```bash
+# Go unit tests (always run with -race; the state machine is concurrent)
+go test -race ./internal/...
 
-## Tech Stack
+# Frontend type check and production build
+cd frontend
+pnpm exec vue-tsc --noEmit
+pnpm run build
+
+# Playwright end-to-end, accessibility, and visual regression tests
+pnpm exec playwright install chromium
+pnpm run test:e2e
+```
+
+## Keyboard shortcuts
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Start a break now | `Cmd+Shift+B` | `Ctrl+Shift+B` |
+| Skip the current break | `Cmd+Shift+S` | `Ctrl+Shift+S` |
+| Postpone the break | `Cmd+Shift+P` | `Ctrl+Shift+P` |
+| Open settings | `Cmd+Shift+,` | `Ctrl+Shift+,` |
+
+Shortcuts can be rebound in Settings or cleared to disable them. Conflicting bindings are flagged before saving.
+
+## Data and privacy
+
+- Settings: `~/Library/Application Support/Blink/settings.json` on macOS, `%AppData%\Blink\settings.json` on Windows.
+- Statistics: `stats.json` in the same directory, written in batches in the background and flushed on exit.
+- Everything stays on your machine. There is no account system, analytics, or remote sync.
+- The break screen can show a daily quote and wallpaper; if those requests fail, Blink falls back to its local gradient background.
+
+## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Desktop Framework | [Wails v3](https://v3.wails.io) |
-| Backend | Go |
-| Frontend | Vue 3 + TypeScript |
-| Styling | Tailwind CSS v4 |
-| i18n | vue-i18n |
-| Design | Slate design system — single accent, no gradients, calm & unobtrusive |
+| Desktop framework | Wails v3 |
+| Backend | Go, with CGo for macOS platform APIs |
+| Frontend | Vue 3, TypeScript, Vite |
+| Styling | Tailwind CSS v4 with the monochrome Slate design system |
+| Internationalization | vue-i18n (zh-CN / en) |
+| Testing | Go testing (`-race`), Playwright, axe-core, visual regression snapshots |
+| Documentation site | Static HTML / CSS / JavaScript deployed to GitHub Pages |
 
-## Architecture Overview
+## Architecture overview
 
-```
-├── main.go                 # Entry point: embeds assets and wires managers
-
+```text
+.
+├── main.go                     # Entry point: embedded frontend assets, engine/managers/tray/service wiring
 ├── internal/
-│   ├── breakengine/        # Timer state machine (phases, idle detection, sleep recovery)
-│   ├── config/             # Settings struct + JSON persistence
-│   ├── service/            # Wails Service for frontend calls (onboarding gate + engine control)
-│   ├── prefs/              # Preferences window lifecycle + close-confirm flow
-│   ├── tray/               # Menu-bar tray, dropdown and status text (i18n)
-│   ├── shortcuts/          # Global hotkey registration
-│   ├── nav/                # One-shot navigation target (tab to open)
-│   ├── stats/              # Daily focus/break statistics store
-│   ├── atomicfile/         # Atomic file writes
-│   └── platform/           # CGo: macOS idle time + NSSound chime
-│
-└── frontend/src/
-    ├── views/              # Settings / BreakOverlay / PreBreakNotice
-    ├── components/         # Glass-panel component library
-    └── locales/            # EN / ZH language packs
+│   ├── atomicfile/             # Atomic file writes
+│   ├── breakengine/            # State machine, window reconciler loop, break controls, idle and sleep handling
+│   ├── config/                 # Settings struct, defaults backfill, JSON persistence
+│   ├── nav/                    # One-shot mailbox for the settings tab to open
+│   ├── platform/               # Idle time, audio activity detection, system sounds, Dock activation, login item, language
+│   ├── prefs/                  # Settings window lifecycle and close-confirm state machine
+│   ├── service/                # BreakService: the Wails Service exposed to the frontend
+│   ├── shortcuts/              # Global shortcut registration with serialized rebinding
+│   ├── stats/                  # Daily statistics store with batched flushes
+│   └── tray/                   # Tray menu, countdown title, platform-specific implementations
+├── frontend/
+│   ├── src/views/              # Settings / BreakOverlay / PreBreakNotice
+│   ├── src/components/         # Glass-panel primitives and settings tabs
+│   ├── src/composables/        # Settings persistence, theme, timing config, break-screen logic
+│   ├── src/locales/            # Chinese and English language packs
+│   ├── bindings/               # Wails-generated TypeScript bindings (do not edit by hand)
+│   └── e2e/                    # Mock Wails runtime, E2E, axe, and visual regression tests
+├── site/                       # GitHub Pages project site
+└── docs/images/                # App screenshots used by the READMEs
 ```
 
-## Keyboard Shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `Cmd+Shift+B` | Take a break now |
-| `Cmd+Shift+,` | Open preferences |
-| `Cmd+Shift+/` | Skip current break |
-| `Cmd+Shift+.` | Postpone break |
-
-> Customizable in Settings.
-
-## Roadmap
-
-- [ ] Meeting/call detection — auto-pause during video conferences
-- [ ] Media playback detection — auto-pause during video watching
-- [ ] Statistics dashboard — daily/weekly break completion rate
-- [ ] Windows / Linux support
-- [ ] Apple Developer ID signing + notarization
+The concurrency rules and design constraints are documented in [AGENTS.md](./AGENTS.md). In short: window APIs are only called from dedicated goroutines to avoid blocking the main thread; the state machine publishes desired window state through a capacity-1 channel; the engine mutex is never held while calling Wails window APIs.
 
 ## Contributing
 
-Issues and PRs are welcome! To get started:
+Issues and pull requests are welcome. Read [AGENTS.md](./AGENTS.md) first, and keep the following green:
 
-```bash
-pnpm install        # Install frontend dependencies
-wails3 dev          # Start dev server with hot-reload
-```
+- Go tests: `go test -race ./internal/...`
+- Frontend types and bundle: `pnpm exec vue-tsc --noEmit`, `pnpm run build`
+- For interaction or UI changes, run `pnpm run test:e2e`; update visual baselines only when the UI change is intentional
+
+## Roadmap
+
+- [x] macOS and Windows desktop builds
+- [x] Multi-monitor full-screen break overlay
+- [x] Meeting and media playback auto-pause (macOS)
+- [x] Statistics panel, calendar heatmap, and daily focus goal
+- [x] Windows tray, installer, launch at login, and close-window options
+- [x] Playwright E2E, axe accessibility checks, and visual regression snapshots
+- [ ] Apple Developer ID signing and notarization
+- [ ] Windows Authenticode code signing
+- [ ] Official Linux packaging and release
 
 ## License
 
 [MIT](./LICENSE)
 
-© 2026 Blink. Free and open source.
+© 2026 Blink
