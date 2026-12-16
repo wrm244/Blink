@@ -5,7 +5,7 @@
 <h1 align="center">Blink</h1>
 
 <p align="center">
-  <strong>A quiet 20-20-20 eye-care reminder that lives in your menu bar</strong><br />
+  <strong>A quiet cross-platform eye-care reminder desktop app that lives in your menu bar</strong><br />
   Focus for 20 minutes, then look about 20 feet away for 20 seconds.
 </p>
 
